@@ -45,6 +45,10 @@ namespace FGUI
     // @args: std::string title = widget title/name
     CBuilder &Title(std::string title)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetTitle(title);
 
       return *this;
@@ -54,6 +58,10 @@ namespace FGUI
     // @args: unsigned int x = left position (in pixels), unsigned y = top position (in pixels)
     CBuilder &Position(unsigned int x, unsigned int y)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetPosition(x, y);
 
       return *this;
@@ -63,6 +71,10 @@ namespace FGUI
     // @args: std::string tooltip = widget custom tooltip
     CBuilder &Tooltip(std::string tooltip)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetTooltip(tooltip);
 
       return *this;
@@ -72,6 +84,10 @@ namespace FGUI
     // @args: unsigned int width = widget width, unsigned int height = widget height
     CBuilder &Size(unsigned int width, unsigned int height)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetSize(width, height);
 
       return *this;
@@ -81,6 +97,10 @@ namespace FGUI
     // @args: std::string family = font family/name, int size = font size (tall), bool bold = make the font bold, int flags = font custom flags (shadow, outline, etc)
     CBuilder &Font(std::string family, int size, bool bold = false, int flags = 0x0)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetFont(family, size, flags, bold);
 
       return *this;
@@ -90,6 +110,10 @@ namespace FGUI
     // @args: FGUI::WIDGET_FONT font = widget font struct
     CBuilder &Font(FGUI::WIDGET_FONT font)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetFont(font);
 
       return *this;
@@ -99,6 +123,10 @@ namespace FGUI
     // @args: FGUI::WIDGET_FLAG flags = widget custom flag (DRAWABLE, CLICKABLE, etc)
     CBuilder &Flag(FGUI::WIDGET_FLAG flags)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetFlags(static_cast<int>(flags));
 
       return *this;
@@ -108,6 +136,10 @@ namespace FGUI
     // @args: bool state = scrollbar state (enabled/disabled)
     CBuilder &ScrollBar(bool onoff)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
       {
         std::reinterpret_pointer_cast<FGUI::CContainer>(m_pTemporaryWidget)->SetScrollBarState(onoff);
@@ -121,6 +153,10 @@ namespace FGUI
     // int page = page to draw current widget according to the controller state (selected entry, value, state, etc)
     CBuilder &Medium(std::shared_ptr<FGUI::CWidgets> medium, int page)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       m_pTemporaryWidget->SetMedium(medium, page);
 
       return *this;
@@ -130,13 +166,20 @@ namespace FGUI
     // @args: FGUI::COLOR color = widget color
     CBuilder &Color(FGUI::COLOR color)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LABEL))
+      if (!m_pTemporaryWidget)
       {
-        std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->SetColor(color);
+        return *this;
       }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COLORPICKER))
+      switch (m_pTemporaryWidget->GetType())
       {
+      case static_cast<int>(WIDGET_TYPE::LABEL):
+        std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->SetColor(color);
+        break;
+      case static_cast<int>(WIDGET_TYPE::COLORPICKER):
         std::reinterpret_pointer_cast<FGUI::CColorPicker>(m_pTemporaryWidget)->SetColor(color);
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -147,13 +190,20 @@ namespace FGUI
     // std::uint8_t blue = blue color (0 - 255), std::uint8_t alpha = color alpha (0 - 255)
     CBuilder &Color(std::uint8_t red, std::uint8_t green, std::uint8_t blue, std::uint8_t alpha = 255)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LABEL))
+      if (!m_pTemporaryWidget)
       {
-        std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->SetColor({red, green, blue, alpha});
+        return *this;
       }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COLORPICKER))
+      switch (m_pTemporaryWidget->GetType())
       {
+      case static_cast<int>(WIDGET_TYPE::LABEL):
+        std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->SetColor({red, green, blue, alpha});
+        break;
+      case static_cast<int>(WIDGET_TYPE::COLORPICKER):
         std::reinterpret_pointer_cast<FGUI::CColorPicker>(m_pTemporaryWidget)->SetColor({red, green, blue, alpha});
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -165,6 +215,10 @@ namespace FGUI
     // but it can be used as a form of customization as well.
     CBuilder &Pixelation(unsigned int pixelation)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COLORPICKER))
       {
         std::reinterpret_pointer_cast<FGUI::CColorPicker>(m_pTemporaryWidget)->SetPixelation(pixelation);
@@ -179,16 +233,23 @@ namespace FGUI
     // key = toggle key on window containers
     CBuilder &Key(unsigned int key)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::KEYBINDER))
+      if (!m_pTemporaryWidget)
       {
-        std::reinterpret_pointer_cast<FGUI::CKeyBinder>(m_pTemporaryWidget)->SetKey(key);
+        return *this;
       }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
+      switch (m_pTemporaryWidget->GetType())
       {
+      case static_cast<int>(WIDGET_TYPE::KEYBINDER):
+        std::reinterpret_pointer_cast<FGUI::CKeyBinder>(m_pTemporaryWidget)->SetKey(key);
+        break;
+      case static_cast<int>(WIDGET_TYPE::CONTAINER):
         if (!m_pTemporaryWidget->GetParentWidget())
         {
           std::reinterpret_pointer_cast<FGUI::CContainer>(m_pTemporaryWidget)->SetKey(key);
         }
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -198,13 +259,20 @@ namespace FGUI
     // @args: std::string text = default text
     CBuilder &Text(std::string text)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TEXTBOX))
+      if (!m_pTemporaryWidget)
       {
-        std::reinterpret_pointer_cast<FGUI::CTextBox>(m_pTemporaryWidget)->SetText(text);
+        return *this;
       }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LABEL))
+      switch (m_pTemporaryWidget->GetType())
       {
+      case static_cast<int>(WIDGET_TYPE::TEXTBOX):
+        std::reinterpret_pointer_cast<FGUI::CTextBox>(m_pTemporaryWidget)->SetText(text);
+        break;
+      case static_cast<int>(WIDGET_TYPE::LABEL):
         std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->SetTitle(text);
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -214,17 +282,23 @@ namespace FGUI
     // @args: std::size_t index = selected index
     CBuilder &Index(std::size_t index)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LISTBOX))
+      if (!m_pTemporaryWidget)
       {
+        return *this;
+      }
+      switch (m_pTemporaryWidget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::LISTBOX):
         std::reinterpret_pointer_cast<FGUI::CListBox>(m_pTemporaryWidget)->SetIndex(index);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COMBOBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::COMBOBOX):
         std::reinterpret_pointer_cast<FGUI::CComboBox>(m_pTemporaryWidget)->SetIndex(index);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TABPANEL))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::TABPANEL):
         std::reinterpret_pointer_cast<FGUI::CTabPanel>(m_pTemporaryWidget)->SetIndex(index);
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -234,6 +308,10 @@ namespace FGUI
     // @args: float value = default value
     CBuilder &Value(float value)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::SLIDER))
       {
         std::reinterpret_pointer_cast<FGUI::CSlider>(m_pTemporaryWidget)->SetValue(value);
@@ -246,6 +324,10 @@ namespace FGUI
     // @args: std::string prefix = slider prefix (ms, %, °, etc)
     CBuilder &Prefix(std::string prefix)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::SLIDER))
       {
         std::reinterpret_pointer_cast<FGUI::CSlider>(m_pTemporaryWidget)->SetPrefix(prefix);
@@ -262,24 +344,29 @@ namespace FGUI
     // state = set Container state (on/off)
     CBuilder &State(bool state)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CHECKBOX))
+      if (!m_pTemporaryWidget)
       {
+        return *this;
+      }
+      switch (m_pTemporaryWidget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::CHECKBOX):
         std::reinterpret_pointer_cast<FGUI::CCheckBox>(m_pTemporaryWidget)->SetState(state);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COMBOBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::COMBOBOX):
         std::reinterpret_pointer_cast<FGUI::CComboBox>(m_pTemporaryWidget)->SetState(state);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::MULTIBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::MULTIBOX):
         std::reinterpret_pointer_cast<FGUI::CMultiBox>(m_pTemporaryWidget)->SetState(state);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::CONTAINER):
         if (!m_pTemporaryWidget->GetParentWidget())
         {
           std::reinterpret_pointer_cast<FGUI::CContainer>(m_pTemporaryWidget)->SetState(state);
         }
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -290,26 +377,30 @@ namespace FGUI
     // @note: for tab panels i recommend using the "Tab" function instead of this one
     CBuilder &Entry(std::string title, unsigned int value = 0)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COMBOBOX))
+      if (!m_pTemporaryWidget)
       {
+        return *this;
+      }
+      switch (m_pTemporaryWidget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::COMBOBOX):
         std::reinterpret_pointer_cast<FGUI::CComboBox>(m_pTemporaryWidget)->AddEntry(title, value);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::MULTIBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::MULTIBOX):
         std::reinterpret_pointer_cast<FGUI::CMultiBox>(m_pTemporaryWidget)->AddEntry(title, static_cast<bool>(value));
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LISTBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::LISTBOX):
         std::reinterpret_pointer_cast<FGUI::CListBox>(m_pTemporaryWidget)->AddEntry(title, value);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TABPANEL))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::TABPANEL):
         std::reinterpret_pointer_cast<FGUI::CTabPanel>(m_pTemporaryWidget)->AddTab(title);
         std::reinterpret_pointer_cast<FGUI::CTabPanel>(m_pTemporaryWidget)->SetIndex(value);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::ITEMSELECTOR))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::ITEMSELECTOR):
         std::reinterpret_pointer_cast<FGUI::CItemSelector>(m_pTemporaryWidget)->AddEntry(title, value);
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -320,28 +411,44 @@ namespace FGUI
     // @note: for tab panels i recommend using the "Tab" function instead of this one
     CBuilder &Entries(std::vector<std::string> entries)
     {
-      for (std::string entry : entries)
+      if (!m_pTemporaryWidget)
       {
-        if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COMBOBOX))
+        return *this;
+      }
+      switch (m_pTemporaryWidget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::COMBOBOX):
+        for (const std::string &entry : entries)
         {
           std::reinterpret_pointer_cast<FGUI::CComboBox>(m_pTemporaryWidget)->AddEntry(entry);
         }
-        else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::MULTIBOX))
+        break;
+      case static_cast<int>(WIDGET_TYPE::MULTIBOX):
+        for (const std::string &entry : entries)
         {
           std::reinterpret_pointer_cast<FGUI::CMultiBox>(m_pTemporaryWidget)->AddEntry(entry);
         }
-        else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LISTBOX))
+        break;
+      case static_cast<int>(WIDGET_TYPE::LISTBOX):
+        for (const std::string &entry : entries)
         {
           std::reinterpret_pointer_cast<FGUI::CListBox>(m_pTemporaryWidget)->AddEntry(entry);
         }
-        else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TABPANEL))
+        break;
+      case static_cast<int>(WIDGET_TYPE::TABPANEL):
+        for (const std::string &entry : entries)
         {
           std::reinterpret_pointer_cast<FGUI::CTabPanel>(m_pTemporaryWidget)->AddTab(entry);
         }
-        else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::ITEMSELECTOR))
+        break;
+      case static_cast<int>(WIDGET_TYPE::ITEMSELECTOR):
+        for (const std::string &entry : entries)
         {
           std::reinterpret_pointer_cast<FGUI::CItemSelector>(m_pTemporaryWidget)->AddEntry(entry);
         }
+        break;
+      default:
+        break;
       }
 
       return *this;
@@ -355,6 +462,10 @@ namespace FGUI
     // style = keybinder style (hold, click, toggle - FGUI::KEYBINDER_STYLE)
     CBuilder &Style(FGUI::LABEL_STYLE style)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LABEL))
       {
         std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->SetStyle(style);
@@ -365,6 +476,10 @@ namespace FGUI
 
     CBuilder &Style(FGUI::TEXTBOX_STYLE style)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TEXTBOX))
       {
         std::reinterpret_pointer_cast<FGUI::CTextBox>(m_pTemporaryWidget)->SetStyle(style);
@@ -375,6 +490,10 @@ namespace FGUI
 
     CBuilder &Style(FGUI::TAB_STYLE style)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TABPANEL))
       {
         std::reinterpret_pointer_cast<FGUI::CTabPanel>(m_pTemporaryWidget)->SetStyle(style);
@@ -385,6 +504,10 @@ namespace FGUI
 
     CBuilder &Style(FGUI::KEY_BINDER_STYLE style)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::KEYBINDER))
       {
         std::reinterpret_pointer_cast<FGUI::CKeyBinder>(m_pTemporaryWidget)->SetStyle(style);
@@ -397,32 +520,52 @@ namespace FGUI
     // @args: std::function<void()> callback = function to call
     CBuilder &Callback(std::function<void()> callback)
     {
-      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::COMBOBOX))
+      if (!m_pTemporaryWidget)
       {
+        return *this;
+      }
+      switch (m_pTemporaryWidget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::COMBOBOX):
         std::reinterpret_pointer_cast<FGUI::CComboBox>(m_pTemporaryWidget)->AddCallback(callback);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LABEL))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::LABEL):
         std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->AddCallback(callback);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CHECKBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::CHECKBOX):
         std::reinterpret_pointer_cast<FGUI::CCheckBox>(m_pTemporaryWidget)->AddCallback(callback);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::BUTTON))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::BUTTON):
         std::reinterpret_pointer_cast<FGUI::CButton>(m_pTemporaryWidget)->AddCallback(callback);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LISTBOX))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::LISTBOX):
         std::reinterpret_pointer_cast<FGUI::CListBox>(m_pTemporaryWidget)->AddCallback(callback);
-      }
-      else if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
-      {
+        break;
+      case static_cast<int>(WIDGET_TYPE::CONTAINER):
         if (!m_pTemporaryWidget->GetParentWidget())
         {
           std::reinterpret_pointer_cast<FGUI::CContainer>(m_pTemporaryWidget)->AddCallback(callback);
         }
+        break;
+      default:
+        break;
+      }
+
+      return *this;
+    };
+
+    // @brief: href for a link label. A tab title selects that tab. A web address opens in the browser.
+    // @args: std::string href = tab title or web address
+    CBuilder &HREF(std::string href)
+    {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
+
+      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::LABEL))
+      {
+        std::reinterpret_pointer_cast<FGUI::CLabel>(m_pTemporaryWidget)->AddLinkCallback(href);
       }
 
       return *this;
@@ -432,6 +575,10 @@ namespace FGUI
     // @args: float min = min value, float max = max value
     CBuilder &Range(float min, float max)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::SLIDER))
       {
         std::reinterpret_pointer_cast<FGUI::CSlider>(m_pTemporaryWidget)->SetRange(min, max);
@@ -444,6 +591,10 @@ namespace FGUI
     // @args: unsigned int length = text max length
     CBuilder &Length(unsigned int length)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TEXTBOX))
       {
         std::reinterpret_pointer_cast<FGUI::CTextBox>(m_pTemporaryWidget)->SetLength(length);
@@ -456,6 +607,10 @@ namespace FGUI
     // @args: std::string tab = tab name
     CBuilder &Tab(std::string tab)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TABPANEL))
       {
         std::reinterpret_pointer_cast<FGUI::CTabPanel>(m_pTemporaryWidget)->AddTab(tab);
@@ -468,6 +623,10 @@ namespace FGUI
     // @args: std::vector<std::string> tabs = tab buttons
     CBuilder &Tabs(std::vector<std::string> tabs)
     {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
       for (std::string tab : tabs)
       {
         if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::TABPANEL))
@@ -483,6 +642,10 @@ namespace FGUI
     // bool padding = toggles widget padding on/off (defaults to true)
     CBuilder &SpawnIn(std::shared_ptr<FGUI::CContainer> container, bool padding = true)
     {
+      if (!m_pTemporaryWidget || !container)
+      {
+        return *this;
+      }
       container->AddWidget(m_pTemporaryWidget, padding);
 
       return *this;

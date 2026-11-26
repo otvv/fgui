@@ -11,6 +11,7 @@
 
 // library includes
 #include "widgets.hpp"
+#include "../internal/scroll.hpp"
 
 namespace FGUI
 {
@@ -56,6 +57,9 @@ namespace FGUI
     // @brief: get the widget scroll offset (amount of sorts)
     int GetScrollOffset();
 
+    // @brief: horizontal scroll offset, in pixels
+    int GetScrollOffsetX();
+
     // @brief: focus on a widget
     // @args: std::shared_ptr<FGUI::CWidgets> widget = widget to focus
     void SetFocusedWidget(std::shared_ptr<FGUI::CWidgets> widget);
@@ -82,6 +86,12 @@ namespace FGUI
     // @brief: sets the current Cursor style
     // @args: FGUI::CURSOR_STYLE cursor = cursor style
     void SetCursor(FGUI::CURSOR_STYLE cursor);
+
+    // @brief: cursor chosen by this container after its children were hovered
+    FGUI::CURSOR_STYLE GetCursor();
+
+    // @brief: select a tab by its title, searching this container and the groups inside it
+    bool SelectTab(const std::string& title);
 
     // @brief: populate widget geometry (draw widget)
     // @args: FGUI::WIDGET_STATUS status = widget status (HOVERED, etc)
@@ -110,6 +120,25 @@ namespace FGUI
     void Cursor();
 
   private:
+    struct SScrollCue
+    {
+      int m_iX;
+      int m_iY;
+      int m_iWidth;
+      int m_iHeight;
+      bool m_bTowardEnd;
+      bool m_bHorizontal;
+      float m_flAmount;
+      int m_iRadius;
+      int m_iCorners;
+    };
+
+    int ContentEdge(bool horizontal);
+    float ScrollMax(bool horizontal);
+    int BuildScrollCues(SScrollCue cues[4]);
+    bool CursorOnScrollCue();
+    void ApplyHoverCursor(const std::shared_ptr<FGUI::CWidgets>& widget);
+
     bool m_bIsOpened;
     std::string m_strConfigName;
     int m_nCursorStyle;
@@ -118,6 +147,10 @@ namespace FGUI
     std::shared_ptr<FGUI::CWidgets> m_pFocusedWidget;
     bool m_bIsFocusingOnWidget;
     int m_iWidgetScrollOffset;
+    int m_iWidgetScrollOffsetX;
+    CEaseScroll m_scroll;
+    CEaseScroll m_scrollX;
+    CHoldRepeat m_hold;
     std::vector<std::shared_ptr<FGUI::CWidgets>> m_prgpWidgets;
     std::function<void()> m_fnctCallback;
   };

@@ -5,9 +5,10 @@
 #ifdef FGUI_IMPLEMENTATION
 
 // internal
-#include "internal/aliases.hpp"
 #include "internal/definitions.hpp"
 #include "internal/helpers.hpp"
+#include "renderer/d3d12.hpp"
+#include "input/input.hpp"
 
 // misc
 #include "misc/builder.hpp"

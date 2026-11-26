@@ -31,6 +31,13 @@ namespace FGUI
     // @args: std::function<void()> callback = function instance
     void AddCallback(std::function<void()> callback);
 
+    // @brief: link target. A web address opens in the default browser. Any other text selects the tab with that title.
+    // @args: std::string href = tab title or web address
+    void AddLinkCallback(std::string href);
+
+    // @brief: true when a link label has a callback or an href, so the cursor can turn into a hand
+    bool HasAction();
+
     // @brief: set the label style (NORMAL = it will draw a normal label; COLORED = it will draw a colored label; LINK = it will draw a clickable label)
     // @args: FGUI::LABEL_STYLE style = label style (type)
     void SetStyle(FGUI::LABEL_STYLE style);
@@ -68,9 +75,14 @@ namespace FGUI
 
   private:
     int m_nStyle;
+    bool m_bCustomColor;
     FGUI::COLOR m_clrLabel;
+    std::string m_strLink;
     std::function<void()> m_fnctCallback;
   };
+
+  // @brief: opens a web address in the default browser
+  void OpenBrowser(const std::string& url);
 
 } // namespace FGUI
 

@@ -8,11 +8,22 @@
 // includes
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <stdint.h>
 #include <algorithm>
 
 namespace FGUI
 {
+  template <std::size_t N>
+  inline std::string KeyFromTable(const std::string_view (&table)[N], unsigned int key)
+  {
+    if (static_cast<std::size_t>(key) >= N)
+    {
+      return {};
+    }
+
+    return std::string(table[key]);
+  }
 
   using POINT = struct SPoint_t
   {
@@ -52,14 +63,21 @@ namespace FGUI
     SColor_t(std::uint8_t red, std::uint8_t green, std::uint8_t blue, std::uint8_t alpha = 255) : m_ucRed(red), m_ucGreen(green), m_ucBlue(blue), m_ucAlpha(alpha) {}
     SColor_t(SColor_t color, std::uint8_t alpha) : m_ucRed(color.m_ucRed), m_ucGreen(color.m_ucGreen), m_ucBlue(color.m_ucBlue), m_ucAlpha(alpha) {}
 
+    static std::uint8_t Channel(float value)
+    {
+      value = std::clamp(value, 0.f, 255.f);
+      return static_cast<std::uint8_t>(value + 0.5f);
+    }
+
     static SColor_t Interpolate(SColor_t color1, SColor_t color2, float ttt)
     {
+      ttt = std::clamp(ttt, 0.f, 1.f);
       float flRed = color1.m_ucRed * (1.f - ttt) + (color2.m_ucRed * ttt);
       float flGreen = color1.m_ucGreen * (1.f - ttt) + (color2.m_ucGreen * ttt);
       float flBlue = color1.m_ucBlue * (1.f - ttt) + (color2.m_ucBlue * ttt);
       float flAlpha = color1.m_ucAlpha * (1.f - ttt) + (color2.m_ucAlpha * ttt);
 
-      return SColor_t(flRed, flGreen, flBlue, flAlpha);
+      return SColor_t(Channel(flRed), Channel(flGreen), Channel(flBlue), Channel(flAlpha));
     }
 
     static SColor_t HSBToRGB(float hue, float saturation, float brightness, std::uint8_t alpha = 255)
@@ -74,29 +92,20 @@ namespace FGUI
       float flQ = brightness * (1.f - saturation * flF);
       float flT = brightness * (1.f - (saturation * (1.f - flF)));
 
-      if (flHue < 1.f)
+      switch (static_cast<int>(flHue))
       {
-        return SColor_t((brightness * 255), (flT * 255), (flP * 255), alpha);
-      }
-      else if (flHue < 2.f)
-      {
-        return SColor_t((flQ * 255), (brightness * 255), (flP * 255), alpha);
-      }
-      else if (flHue < 3.f)
-      {
-        return SColor_t((flP * 255), (brightness * 255), (flT * 255), alpha);
-      }
-      else if (flHue < 4.f)
-      {
-        return SColor_t((flP * 255), (flQ * 255), (brightness * 255), alpha);
-      }
-      else if (flHue < 5.f)
-      {
-        return SColor_t((flT * 255), (flP * 255), (brightness * 255), alpha);
-      }
-      else
-      {
-        return SColor_t((brightness * 255), (flP * 255), (flQ * 255), alpha);
+      case 0:
+        return SColor_t(Channel(brightness * 255.f), Channel(flT * 255.f), Channel(flP * 255.f), alpha);
+      case 1:
+        return SColor_t(Channel(flQ * 255.f), Channel(brightness * 255.f), Channel(flP * 255.f), alpha);
+      case 2:
+        return SColor_t(Channel(flP * 255.f), Channel(brightness * 255.f), Channel(flT * 255.f), alpha);
+      case 3:
+        return SColor_t(Channel(flP * 255.f), Channel(flQ * 255.f), Channel(brightness * 255.f), alpha);
+      case 4:
+        return SColor_t(Channel(flT * 255.f), Channel(flP * 255.f), Channel(brightness * 255.f), alpha);
+      default:
+        return SColor_t(Channel(brightness * 255.f), Channel(flP * 255.f), Channel(flQ * 255.f), alpha);
       }
     }
 
@@ -113,7 +122,7 @@ namespace FGUI
 
       if (flDelta != 0.f)
       {
-        static float flHue = 0.f;
+        float flHue = 0.f;
 
         if (flRed == flMax)
         {
@@ -159,22 +168,6 @@ namespace FGUI
 
   using KEY_CODES = struct SKeyCodes_t
   {
-    // Valve's IInputSystem
-    const std::string_view m_strInputSystem[117] = { "'", "0", "1", "2", "3", "4", "5", "6", "7",
-                                                    "8", "9", "A", "B", "C", "D", "E", "F", "G", "H",
-                                                    "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R",
-                                                    "S", "T", "U", "V", "W", "X", "Y", "Z", "NUM0",
-                                                    "NUM1", "NUM2", "NUM3", "NUM4", "NUM5", "NUM6", "NUM7",
-                                                    "NUM8", "NUM9", "/", "*", "-", "+", "NUMENTER", ",", "[",
-                                                    "]", "; (Ç)", "'", "´", ",", ".", "/", "\\", "-", "=",
-                                                    "ENTER", "SPACE", "BACKSPACE", "TAB", "CAPSLOCK", "NUMLOCK", "ESCAPE",
-                                                    "SCROLL", "INSERT", "DELETE", "HOME", "END", "PAGEUP", "PAGEDOWN",
-                                                    "PAUSE", "LSHIFT", "RSHIFT", "ALT", "RALT", "LCONTROL",
-                                                    "RCONTROL", "LWIN", "RWIN", "APP", "UP", "LEFT", "DOWN",
-                                                    "RIGHT", "F1", "F2", "F3", "F4", "F5", "F6", "F7",
-                                                    "F8", "F9", "F10", "F11", "F12", "", "", "",
-                                                    "MOUSE1", "MOUSE2", "MOUSE3", "MOUSE4", "MOUSE5", "", "" };
-
     // Windows Virtual Key Codes (VK)
     const std::string_view m_strVirtualKeyCodes[223] = { "INVALID", "MOUSE1", "MOUSE2", "", "MOUSE3", "MOUSE4", "MOUSE5", "",
                                                         "BACKSPACE", "TAB", "", "", "", "ENTER", "", "", "SHIFT", "CONTROL", "ALT",
@@ -194,29 +187,10 @@ namespace FGUI
                                                         "", "", "", ";", "+", ",", "-", ".", "/?", "~", "", "", "", "", "",
                                                         "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
                                                         "", "", "", "", "{", "\\", "}", "/" };
-
-    // Custom Key Codes
-    const std::string_view m_strCustomKeyCodes[256] = { "MAP YOUR KEYS HERE", "MAP YOUR KEYS HERE" };
   };
 
   using KEY_STRINGS = struct SKeyStrings_t
   {
-    // Valve's IInputSystem
-    const std::string_view m_strInputSystem[117] = { "'", "0", "1", "2", "3", "4", "5", "6", "7",
-                                                    "8", "9", "a", "b", "c", "d", "e", "f", "g", "h",
-                                                    "i", "j", "k", "l", "m", "n", "o", "p", "q", "r",
-                                                    "s", "t", "u", "v", "w", "x", "y", "z", "",
-                                                    "", "", "", "", "", "", "",
-                                                    "", "", "/", "*", "-", "+", "", ",", "[",
-                                                    "]", "Ç", "'", "´", ",", ".", "/", "\\", "-", "=",
-                                                    "", "", "", "", "", "", "",
-                                                    "", "", "", "", "", "", "",
-                                                    "", "", "", "", "", "",
-                                                    "", "", "", "", "", "", "",
-                                                    "", "", "", "", "", "", "", "",
-                                                    "", "", "", "", "", "", "", "",
-                                                    "", "", "", "", "", "", "" };
-
     // Windows Virtual Key Codes (VK)
     const std::string_view m_strVirtualKeyCodes[223] = { "INVALID", "", "", "", "", "", "", "",
                                                         "", "", "", "", "", "", "", "", "", "", "",
@@ -236,9 +210,6 @@ namespace FGUI
                                                         "", "", "", ";", "+", ",", "-", ".", "/?", "~", "", "", "", "", "",
                                                         "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
                                                         "", "", "", "", "{", "\\", "}", "/" };
-
-    // Custom Key Codes
-    const std::string_view m_strCustomKeyCodes[256] = { "MAP YOUR KEYS HERE", "MAP YOUR KEYS HERE" };
   };
 
   using WIDGET_TYPE = enum struct ESWidgetType_t : int {

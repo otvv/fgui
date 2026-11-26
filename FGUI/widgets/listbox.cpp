@@ -6,6 +6,9 @@
 #include "listbox.hpp"
 #include "container.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace FGUI
 {
 
@@ -17,6 +20,7 @@ namespace FGUI
     m_dmSize = {250, 300};
     m_ullSelectedEntry = 0;
     m_iScrollThumbPosition = 0;
+    m_iThumbGrab = 0;
     m_fnctCallback = nullptr;
     m_bIsDraggingThumb = false;
     m_prgpEntries = {};
@@ -37,6 +41,11 @@ namespace FGUI
 
   int CListBox::GetValue()
   {
+    if (m_ullSelectedEntry >= m_prgpEntries.second.size())
+    {
+      return 0;
+    }
+
     return m_prgpEntries.second[m_ullSelectedEntry];
   }
 
@@ -51,125 +60,160 @@ namespace FGUI
     m_fnctCallback = callback;
   }
 
+  namespace
+  {
+    int ClampScroll(int scroll, int maxScroll)
+    {
+      if (scroll < 0)
+      {
+        return 0;
+      }
+
+      if (scroll > maxScroll)
+      {
+        return maxScroll;
+      }
+
+      return scroll;
+    }
+  }
+
   void CListBox::Geometry(FGUI::WIDGET_STATUS status)
   {
     FGUI::AREA arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
 
-    FGUI::AREA arScrollBarRegion = { (arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 15, arWidgetRegion.m_iTop, 15, m_dmSize.m_iHeight };
-
     FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
 
-    // entries displayed
-    int iEntriesDisplayed = 0;
+    const int iVisible = m_iEntrySpacing > 0 ? m_dmSize.m_iHeight / m_iEntrySpacing : 0;
+    const int iCount = static_cast<int>(m_prgpEntries.first.size());
+    const int iMaxScroll = iCount > iVisible ? iCount - iVisible : 0;
+    const bool bOverflow = iMaxScroll > 0;
+    m_iScrollThumbPosition = ClampScroll(m_iScrollThumbPosition, iMaxScroll);
 
-    // calculate the amount of entries that will be drawn on the listbox
-    int iCalculatedEntries = (m_dmSize.m_iHeight / m_iEntrySpacing);
+    const int iRowWidth = bOverflow ? m_dmSize.m_iWidth - 16 : m_dmSize.m_iWidth;
+    const int iShown = iCount - m_iScrollThumbPosition < iVisible ? iCount - m_iScrollThumbPosition : iVisible;
 
-    // listbox body
-    FGUI::RENDER.Outline(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + (iEntriesDisplayed * m_iEntrySpacing), m_dmSize.m_iWidth, m_dmSize.m_iHeight, { 220, 220, 220 });
-    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + 1), (arWidgetRegion.m_iTop + (iEntriesDisplayed * m_iEntrySpacing)) + 1, (m_dmSize.m_iWidth - 2), (m_dmSize.m_iHeight - 2), { 255, 255, 255 });
+    FGUI::STYLE.Panel(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_dmSize.m_iWidth, m_dmSize.m_iHeight, 8, false);
 
     // listbox label
-    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, { 35, 35, 35 }, m_strTitle);
+    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
 
-    for (std::size_t i = m_iScrollThumbPosition; (i < m_prgpEntries.first.size()) && (iEntriesDisplayed < iCalculatedEntries); i++)
+    const float flOffset = m_scroll.Offset();
+    FGUI::RENDER.PushClip(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 1, m_dmSize.m_iWidth - 2, m_dmSize.m_iHeight - 2);
+
+    for (int iEntry = 0; iEntry < iCount; iEntry++)
     {
-      FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + (m_iEntrySpacing * iEntriesDisplayed), (arWidgetRegion.m_iRight - arScrollBarRegion.m_iRight), m_iEntrySpacing };
+      const int iRowY = arWidgetRegion.m_iTop + static_cast<int>(static_cast<float>(iEntry * m_iEntrySpacing) - flOffset);
 
-      // check if the user is hovering something on the listbox
-      if (FGUI::INPUT.IsCursorInArea(arEntryRegion))
+      if (iRowY + m_iEntrySpacing <= arWidgetRegion.m_iTop || iRowY >= arWidgetRegion.m_iTop + m_dmSize.m_iHeight)
       {
-        FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft, arEntryRegion.m_iTop, arEntryRegion.m_iRight, arEntryRegion.m_iBottom, { 255, 255, 235 });
-        FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft, (arEntryRegion.m_iTop + arEntryRegion.m_iBottom) - 1, arEntryRegion.m_iRight, 1, { 205, 205, 205 });
-        FGUI::RENDER.Text((arEntryRegion.m_iLeft + 5), (arEntryRegion.m_iTop + 3), m_anyFont, { 35, 35, 35 }, m_prgpEntries.first[i]);
-      }
-      else
-      {
-        FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft, (arEntryRegion.m_iTop + arEntryRegion.m_iBottom) - 1, arEntryRegion.m_iRight, 1, { 205, 205, 205 });
-        FGUI::RENDER.Text((arEntryRegion.m_iLeft + 5), (arEntryRegion.m_iTop + 3), m_anyFont, { 35, 35, 35 }, m_prgpEntries.first[i]);
+        continue;
       }
 
-      // if the user selects an entry on the listbox
+      const std::size_t i = static_cast<std::size_t>(iEntry);
+      FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, iRowY, iRowWidth, m_iEntrySpacing };
+      const bool bFirst = std::abs(iRowY - arWidgetRegion.m_iTop) <= 2;
+      const bool bLast = std::abs((iRowY + m_iEntrySpacing) - (arWidgetRegion.m_iTop + m_dmSize.m_iHeight)) <= 2;
+      int iEdge = (bFirst && bLast) ? 3 : bFirst ? 1 : bLast ? 2 : 0;
+
+      if (bOverflow)
+      {
+        iEdge = (bFirst && bLast) ? 6 : bFirst ? 4 : bLast ? 5 : iEdge;
+      }
+
+      const int iCorners = iEdge == 1 ? 1 : iEdge == 2 ? 2 : iEdge == 4 ? 4 : iEdge == 5 ? 5 : iEdge == 6 ? 6 : 0;
+      const int iRadius = iEdge == 0 ? 0 : 8;
+      const bool bHot = FGUI::INPUT.IsCursorInArea(arEntryRegion);
+
+      if (bHot && m_ullSelectedEntry != i)
+      {
+        FGUI::RENDER.RoundedRectangle(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, iRadius, FGUI::STYLE.SurfaceRaised(), true, iRadius > 0, iCorners);
+      }
+      else if (m_ullSelectedEntry != i && !bLast)
+      {
+        FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft + 1, (arEntryRegion.m_iTop + arEntryRegion.m_iBottom) - 1, arEntryRegion.m_iRight - 2, 1, FGUI::STYLE.Hairline());
+      }
+
       if (m_ullSelectedEntry == i)
       {
-        FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft, arEntryRegion.m_iTop, arEntryRegion.m_iRight, arEntryRegion.m_iBottom, { 25, 145, 255 });
-        FGUI::RENDER.Text((arEntryRegion.m_iLeft + 5), (arEntryRegion.m_iTop + 3), m_anyFont, { 245, 245, 245 }, m_prgpEntries.first[i]);
+        FGUI::STYLE.Selection(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, bHot, iEdge);
       }
 
-      iEntriesDisplayed++;
+      FGUI::RENDER.Text((arEntryRegion.m_iLeft + 8), (arEntryRegion.m_iTop + 3), m_anyFont, FGUI::STYLE.Text(), m_prgpEntries.first[i]);
     }
 
-    static constexpr FGUI::DIMENSION dmScrollBarThumb = { 8, 5 };
+    FGUI::RENDER.PopClip();
 
-    // calculate thumb position
-    float flCalculatedPosition = static_cast<float>(m_iScrollThumbPosition) / static_cast<float>(m_prgpEntries.first.size());
-
-    if (flCalculatedPosition >= 1.f)
+    if (bOverflow)
     {
-      flCalculatedPosition = 1.f;
+      const int iTrackX = (arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 12;
+      const int iTrackY = arWidgetRegion.m_iTop + 6;
+      const int iTrackW = 8;
+      const int iTrackH = m_dmSize.m_iHeight - 12;
+      int iThumbH = iCount > 0 ? iTrackH * iVisible / iCount : iTrackH;
+
+      if (iThumbH < 24)
+      {
+        iThumbH = 24;
+      }
+
+      if (iThumbH > iTrackH)
+      {
+        iThumbH = iTrackH;
+      }
+
+      const int iTravel = iTrackH - iThumbH;
+      const int iThumbY = iTrackY + (iMaxScroll > 0 ? iTravel * m_iScrollThumbPosition / iMaxScroll : 0);
+      FGUI::AREA arThumb = {iTrackX + 1, iThumbY, iTrackW - 2, iThumbH};
+      FGUI::RENDER.RoundedRectangle(iTrackX, iTrackY, iTrackW, iTrackH, 4, FGUI::STYLE.Track());
+      FGUI::RENDER.RoundedRectangle(arThumb.m_iLeft, arThumb.m_iTop, arThumb.m_iRight, arThumb.m_iBottom, 3, FGUI::STYLE.Accent(), false, true);
     }
 
-    flCalculatedPosition *= (m_dmSize.m_iHeight - m_iEntrySpacing) - 10;
-
-    // calculate thumb size
-    float flCalculatedSize = static_cast<float>(iCalculatedEntries) / static_cast<float>(m_prgpEntries.first.size());
-
-    if (flCalculatedSize > 1.f)
-    {
-      flCalculatedSize = 1.f;
-    }
-
-    flCalculatedSize *= (m_dmSize.m_iHeight - m_iEntrySpacing);
-
-    // scrollbar body
-    FGUI::RENDER.Rectangle(arScrollBarRegion.m_iLeft, arScrollBarRegion.m_iTop, arScrollBarRegion.m_iRight, arScrollBarRegion.m_iBottom, { 235, 235, 235 });
-
-    if (m_prgpEntries.first.size() > 50)
-    {
-      FGUI::RENDER.Rectangle((arScrollBarRegion.m_iLeft + 4), (arScrollBarRegion.m_iTop + flCalculatedPosition) + 5, dmScrollBarThumb.m_iWidth, dmScrollBarThumb.m_iHeight, { 220, 223, 231 });
-    }
-    else
-    {
-      FGUI::RENDER.Rectangle((arScrollBarRegion.m_iLeft + 4), (arScrollBarRegion.m_iTop + flCalculatedPosition) + 5, dmScrollBarThumb.m_iWidth, flCalculatedSize, { 220, 223, 231 });
-    }
-    
     IGNORE_ARGS(status);
   }
 
   void CListBox::Update()
   {
-    if (m_bIsDraggingThumb)
+    const bool bWasDragging = m_bIsDraggingThumb;
+    const int iVisible = m_iEntrySpacing > 0 ? m_dmSize.m_iHeight / m_iEntrySpacing : 0;
+    const int iCount = static_cast<int>(m_prgpEntries.first.size());
+    const int iMaxScroll = iCount > iVisible ? iCount - iVisible : 0;
+    FGUI::AREA arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
+
+    if (iMaxScroll <= 0)
     {
-      // calculate the amount of entries that will be drawn on the listbox
-      int iCalculatedEntries = (m_dmSize.m_iHeight / m_iEntrySpacing);
-
-      FGUI::POINT ptCursorPos = FGUI::INPUT.GetCursorPos();
-
+      m_iScrollThumbPosition = 0;
+      m_bIsDraggingThumb = false;
+    }
+    else if (m_bIsDraggingThumb)
+    {
       if (FGUI::INPUT.IsKeyHeld(MOUSE_1))
       {
-        // move thumb vertically
-        ptCursorPos.m_iY -= GetAbsolutePosition().m_iY;
+        const int iTrackY = arWidgetRegion.m_iTop + 6;
+        const int iTrackH = m_dmSize.m_iHeight - 12;
+        int iThumbH = iTrackH * iVisible / iCount;
 
-        // ratio of how many visible to how many are hidden
-        float flVisibleRatio = static_cast<float>(iCalculatedEntries) / static_cast<float>(m_prgpEntries.first.size());
-        flVisibleRatio *= (m_dmSize.m_iHeight - m_iEntrySpacing);
-
-        // calculate height delta
-        float flHeightDelta = static_cast<float>(ptCursorPos.m_iY + flVisibleRatio) - static_cast<float>(m_dmSize.m_iHeight);
-
-        if (flHeightDelta >= 0.f)
+        if (iThumbH < 24)
         {
-          ptCursorPos.m_iY -= flHeightDelta;
+          iThumbH = 24;
         }
 
-        // new vertical position ratio
-        float flNewYRatio = static_cast<float>(ptCursorPos.m_iY) / static_cast<float>(m_dmSize.m_iHeight);
-        m_iScrollThumbPosition = (flNewYRatio * m_prgpEntries.first.size());
+        if (iThumbH > iTrackH)
+        {
+          iThumbH = iTrackH;
+        }
 
-        // clamp position (don't let the user drag the scroll thumb if it reaches the "start" of the scrollbar area)
-        if (m_iScrollThumbPosition <= 0)
+        const int iTravel = iTrackH - iThumbH;
+        const int iThumbY = FGUI::INPUT.GetCursorPos().m_iY - m_iThumbGrab;
+
+        if (iTravel <= 0)
         {
           m_iScrollThumbPosition = 0;
+        }
+        else
+        {
+          const float flRatio = static_cast<float>(iThumbY - iTrackY) / static_cast<float>(iTravel);
+          m_iScrollThumbPosition = static_cast<int>(flRatio * static_cast<float>(iMaxScroll) + 0.5f);
         }
       }
       else
@@ -177,54 +221,98 @@ namespace FGUI
         m_bIsDraggingThumb = false;
       }
     }
+    else if (FGUI::INPUT.IsCursorInArea(arWidgetRegion))
+    {
+        const int iWheel = FGUI::INPUT.ConsumeWheel();
+
+      if (iWheel != 0)
+      {
+        m_iScrollThumbPosition -= iWheel;
+      }
+    }
+
+    m_iScrollThumbPosition = ClampScroll(m_iScrollThumbPosition, iMaxScroll);
+    const float flMaxScroll = static_cast<float>(iMaxScroll * m_iEntrySpacing);
+    const float flTarget = static_cast<float>(m_iScrollThumbPosition * m_iEntrySpacing);
+
+    if (m_bIsDraggingThumb)
+    {
+      m_scroll.Follow(flTarget, flMaxScroll);
+    }
+    else if (bWasDragging)
+    {
+      m_scroll.Retarget(flTarget, flMaxScroll);
+    }
+    else
+    {
+      m_scroll.SetTarget(flTarget, flMaxScroll);
+    }
+
+    m_scroll.Update();
 
     // stop scrolling if another widget is being focused
-    if (std::reinterpret_pointer_cast<FGUI::CContainer>(GetParentWidget())->GetFocusedWidget())
+    if (const auto pContainer = GetParentContainer())
     {
-      m_bIsDraggingThumb = false;
+      if (pContainer->GetFocusedWidget())
+      {
+        m_bIsDraggingThumb = false;
+      }
     }
   }
 
   void CListBox::Input()
   {
     FGUI::AREA arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
+    const int iVisible = m_iEntrySpacing > 0 ? m_dmSize.m_iHeight / m_iEntrySpacing : 0;
+    const int iCount = static_cast<int>(m_prgpEntries.first.size());
+    const bool bOverflow = iCount > iVisible;
 
-    static constexpr FGUI::DIMENSION dmScrollBarThumb = { 8, 5 };
-
-    FGUI::AREA arScrollBarRegion = { ((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 15), arWidgetRegion.m_iTop, dmScrollBarThumb.m_iWidth, (m_dmSize.m_iHeight - m_iEntrySpacing) };
-
-    if (FGUI::INPUT.IsCursorInArea(arScrollBarRegion))
+    if (bOverflow)
     {
-      m_bIsDraggingThumb = true;
+      FGUI::AREA arScrollBarRegion = { (arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 16, arWidgetRegion.m_iTop, 16, m_dmSize.m_iHeight };
+
+      if (FGUI::INPUT.IsCursorInArea(arScrollBarRegion))
+      {
+        const int iTrackY = arWidgetRegion.m_iTop + 6;
+        const int iTrackH = m_dmSize.m_iHeight - 12;
+        int iThumbH = iCount > 0 ? iTrackH * iVisible / iCount : iTrackH;
+
+        if (iThumbH < 24)
+        {
+          iThumbH = 24;
+        }
+
+        if (iThumbH > iTrackH)
+        {
+          iThumbH = iTrackH;
+        }
+
+        const int iMaxScroll = iCount - iVisible;
+        const int iTravel = iTrackH - iThumbH;
+        const int iThumbY = iTrackY + (iMaxScroll > 0 ? iTravel * m_iScrollThumbPosition / iMaxScroll : 0);
+        m_bIsDraggingThumb = true;
+        m_iThumbGrab = FGUI::INPUT.GetCursorPos().m_iY - iThumbY;
+        return;
+      }
     }
 
-    // entries displayed
-    int iEntriesDisplayed = 0;
+    const int iRowWidth = bOverflow ? m_dmSize.m_iWidth - 16 : m_dmSize.m_iWidth;
+    const int iShown = iCount - m_iScrollThumbPosition < iVisible ? iCount - m_iScrollThumbPosition : iVisible;
 
-    // calculate the amount of entries that will be drawn on the listbox
-    int iCalculatedEntries = (m_dmSize.m_iHeight / m_iEntrySpacing);
-
-    // listbox entries
-    for (std::size_t i = m_iScrollThumbPosition; (i < m_prgpEntries.first.size()) && (iEntriesDisplayed < iCalculatedEntries); i++)
+    for (int iShownIndex = 0; iShownIndex < iShown; iShownIndex++)
     {
-      FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + (m_iEntrySpacing * iEntriesDisplayed), (arWidgetRegion.m_iRight - 15), m_iEntrySpacing };
+      const std::size_t i = static_cast<std::size_t>(m_iScrollThumbPosition + iShownIndex);
+      FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + (m_iEntrySpacing * iShownIndex), iRowWidth, m_iEntrySpacing };
 
-      // select an entry
       if (FGUI::INPUT.IsCursorInArea(arEntryRegion))
       {
         m_ullSelectedEntry = i;
       }
 
-      if (m_ullSelectedEntry == i)
+      if (m_ullSelectedEntry == i && m_fnctCallback)
       {
-        if (m_fnctCallback)
-        {
-          // call function
-          m_fnctCallback();
-        }
+        m_fnctCallback();
       }
-
-      iEntriesDisplayed++;
     }
   }
 
@@ -258,10 +346,9 @@ namespace FGUI
 
       FGUI::AREA arTooltipRegion = { (FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10) };
 
-      FGUI::RENDER.Outline(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom, { 180, 95, 95 });
-      FGUI::RENDER.Rectangle((arTooltipRegion.m_iLeft + 1), (arTooltipRegion.m_iTop + 1), (arTooltipRegion.m_iRight - 2), (arTooltipRegion.m_iBottom - 2), { 225, 90, 75 });
+      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
       FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, { 245, 245, 245 }, m_strTooltip);
+        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
     }
   }
 } // namespace FGUI

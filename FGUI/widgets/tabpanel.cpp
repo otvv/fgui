@@ -6,6 +6,8 @@
 #include "tabpanel.hpp"
 #include "container.hpp"
 
+#include <algorithm>
+
 namespace FGUI
 {
 
@@ -32,6 +34,20 @@ namespace FGUI
     m_ullSelectedEntry = index;
   }
 
+  bool CTabPanel::Select(const std::string& title)
+  {
+    for (std::size_t i = 0; i < m_prgpTabButtons.size(); ++i)
+    {
+      if (m_prgpTabButtons[i] == title)
+      {
+        m_ullSelectedEntry = i;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   std::size_t CTabPanel::GetIndex()
   {
     return m_ullSelectedEntry;
@@ -47,51 +63,110 @@ namespace FGUI
     return m_nStyle;
   }
 
+  FGUI::AREA CTabPanel::TabBounds(std::size_t index)
+  {
+    const bool bHorizontal = m_nStyle == static_cast<int>(TAB_STYLE::HORIZONTAL);
+    constexpr int iGap = 8;
+    m_iEntrySpacing = (bHorizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight) + iGap;
+
+    FGUI::POINT ptOrigin = GetAbsolutePosition();
+    const auto pParent = GetParentWidget();
+    const int iCount = m_prgpTabButtons.empty() ? 1 : static_cast<int>(m_prgpTabButtons.size());
+    const int iSpan = bHorizontal ? (iCount * m_dmSize.m_iWidth) + ((iCount - 1) * iGap) : (iCount * m_dmSize.m_iHeight) + ((iCount - 1) * iGap);
+
+    if (pParent)
+    {
+      const FGUI::POINT ptParent = pParent->GetAbsolutePosition();
+      const int iRoom = bHorizontal ? pParent->GetSize().m_iWidth : pParent->GetSize().m_iHeight;
+      const int iOverflow = iSpan - iRoom;
+
+      if (bHorizontal)
+      {
+        ptOrigin.m_iX = iOverflow > 0 ? ptParent.m_iX - static_cast<int>(m_scroll.Offset()) : ptParent.m_iX + (iRoom - iSpan) / 2;
+      }
+      else if (iOverflow > 0)
+      {
+        ptOrigin.m_iY = ptParent.m_iY - static_cast<int>(m_scroll.Offset());
+      }
+      else
+      {
+        ptOrigin.m_iX = ptParent.m_iX + (pParent->GetSize().m_iWidth - m_dmSize.m_iWidth) / 2;
+      }
+    }
+
+    if (bHorizontal)
+    {
+      return {ptOrigin.m_iX + (static_cast<int>(index) * m_iEntrySpacing), ptOrigin.m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+    }
+
+    return {ptOrigin.m_iX, ptOrigin.m_iY + (static_cast<int>(index) * m_iEntrySpacing), m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+  }
+
   void CTabPanel::Geometry(FGUI::WIDGET_STATUS status)
   {
-    // don't proceed if the tab container is empty
     if (m_prgpTabButtons.empty())
     {
       return;
     }
 
-    FGUI::AREA arWidgetRegion = { 0, 0, 0, 0 };
+    m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+
+    const bool bHorizontal = m_nStyle == static_cast<int>(TAB_STYLE::HORIZONTAL);
+    const auto pParent = GetParentWidget();
+    bool bClipped = false;
+    float flMax = 0.f;
+
+    if (pParent)
+    {
+      const int iCount = static_cast<int>(m_prgpTabButtons.size());
+      constexpr int iGap = 8;
+      const int iSpan = bHorizontal ? (iCount * m_dmSize.m_iWidth) + ((iCount - 1) * iGap) : (iCount * m_dmSize.m_iHeight) + ((iCount - 1) * iGap);
+      const int iRoom = bHorizontal ? pParent->GetSize().m_iWidth : pParent->GetSize().m_iHeight;
+      flMax = static_cast<float>(std::max(0, iSpan - iRoom));
+
+      if (flMax > 0.f)
+      {
+        const FGUI::POINT ptParent = pParent->GetAbsolutePosition();
+        FGUI::RENDER.PushClip(ptParent.m_iX, GetAbsolutePosition().m_iY, pParent->GetSize().m_iWidth, bHorizontal ? m_dmSize.m_iHeight : pParent->GetSize().m_iHeight);
+        bClipped = true;
+      }
+    }
 
     for (std::size_t i = 0; i < m_prgpTabButtons.size(); i++)
     {
-      if (m_nStyle == static_cast<int>(TAB_STYLE::HORIZONTAL))
+      const FGUI::AREA arTab = TabBounds(i);
+      const bool bHot = FGUI::INPUT.IsCursorInArea(arTab);
+      const bool bSelected = m_ullSelectedEntry == i;
+
+      FGUI::STYLE.Button(arTab.m_iLeft, arTab.m_iTop, arTab.m_iRight, arTab.m_iBottom, bHot, bSelected);
+
+      const FGUI::DIMENSION dmText = FGUI::RENDER.GetTextSize(m_anyFont, m_prgpTabButtons[i]);
+      const int iTextX = arTab.m_iLeft + (arTab.m_iRight - dmText.m_iWidth) / 2;
+      const int iTextY = arTab.m_iTop + (arTab.m_iBottom - dmText.m_iHeight) / 2;
+      FGUI::RENDER.Text(iTextX, iTextY, m_anyFont, (bSelected || bHot) ? FGUI::STYLE.Text() : FGUI::STYLE.SoftAccent(), m_prgpTabButtons[i]);
+    }
+
+    if (bClipped)
+    {
+      FGUI::RENDER.PopClip();
+    }
+
+    if (pParent && flMax > 0.f)
+    {
+      constexpr int kCue = 26;
+      const FGUI::POINT ptParent = pParent->GetAbsolutePosition();
+      const float flStart = std::min(m_scroll.Target() / static_cast<float>(m_iEntrySpacing), 1.f);
+      const float flEnd = std::min((flMax - m_scroll.Target()) / static_cast<float>(m_iEntrySpacing), 1.f);
+
+      if (bHorizontal)
       {
-        m_iEntrySpacing = 113;
-
-        arWidgetRegion = { GetAbsolutePosition().m_iX + (static_cast<int>(i) * m_iEntrySpacing), GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
-
-        if (m_ullSelectedEntry == i)
-        {
-          FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - 5), arWidgetRegion.m_iRight, (arWidgetRegion.m_iBottom + 5), { 45, 45, 45 });
-          FGUI::RENDER.Text((arWidgetRegion.m_iLeft + 20), (arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - 5), m_anyFont, { 255, 255, 255 }, m_prgpTabButtons[i]);
-        }
-        else
-        {
-          FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, { 45, 45, 45 });
-          FGUI::RENDER.Text((arWidgetRegion.m_iLeft + 20), (arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - 5), m_anyFont, { 255, 255, 255 }, m_prgpTabButtons[i]);
-        }
+        FGUI::STYLE.ScrollCue(ptParent.m_iX, GetAbsolutePosition().m_iY, kCue, m_dmSize.m_iHeight, false, true, flStart);
+        FGUI::STYLE.ScrollCue(ptParent.m_iX + pParent->GetSize().m_iWidth - kCue, GetAbsolutePosition().m_iY, kCue, m_dmSize.m_iHeight, true, true, flEnd);
       }
-      else if (m_nStyle == static_cast<int>(TAB_STYLE::VERTICAL))
+      else
       {
-        m_iEntrySpacing = 33;
-
-        arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY + (static_cast<int>(i) * m_iEntrySpacing), m_dmSize.m_iWidth, m_dmSize.m_iHeight };
-
-        if (m_ullSelectedEntry == i)
-        {
-          FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, (arWidgetRegion.m_iRight + 5), arWidgetRegion.m_iBottom, { 45, 45, 45 });
-          FGUI::RENDER.Text((arWidgetRegion.m_iLeft + 20), (arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - 5), m_anyFont, { 255, 255, 255 }, m_prgpTabButtons[i]);
-        }
-        else
-        {
-          FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, { 45, 45, 45 });
-          FGUI::RENDER.Text((arWidgetRegion.m_iLeft + 20), (arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - 5), m_anyFont, { 255, 255, 255 }, m_prgpTabButtons[i]);
-        }
+        FGUI::STYLE.ScrollCue(GetAbsolutePosition().m_iX, ptParent.m_iY, m_dmSize.m_iWidth, kCue, false, false, flStart);
+        FGUI::STYLE.ScrollCue(GetAbsolutePosition().m_iX, ptParent.m_iY + pParent->GetSize().m_iHeight - kCue, m_dmSize.m_iWidth, kCue, true, false, flEnd);
       }
     }
 
@@ -100,33 +175,77 @@ namespace FGUI
 
   void CTabPanel::Update()
   {
-    FGUI::AREA arWidgetRegion = { 0, 0, 0, 0 };
+    const bool bHorizontal = m_nStyle == static_cast<int>(TAB_STYLE::HORIZONTAL);
+    m_iEntrySpacing = (bHorizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight) + 8;
+    const auto pParent = GetParentWidget();
+    float flMax = 0.f;
+
+    if (pParent && !m_prgpTabButtons.empty())
+    {
+      const int iCount = static_cast<int>(m_prgpTabButtons.size());
+      constexpr int iGap = 8;
+      const int iSpan = bHorizontal ? (iCount * m_dmSize.m_iWidth) + ((iCount - 1) * iGap) : (iCount * m_dmSize.m_iHeight) + ((iCount - 1) * iGap);
+      const int iRoom = bHorizontal ? pParent->GetSize().m_iWidth : pParent->GetSize().m_iHeight;
+      flMax = static_cast<float>(std::max(0, iSpan - iRoom));
+    }
+
+    if (flMax <= 0.f)
+    {
+      m_scroll.Snap(0.f, 0.f);
+    }
+    else if (pParent)
+    {
+      const FGUI::POINT ptParent = pParent->GetAbsolutePosition();
+      FGUI::AREA arStrip = bHorizontal ? FGUI::AREA{ptParent.m_iX, GetAbsolutePosition().m_iY, pParent->GetSize().m_iWidth, m_dmSize.m_iHeight} : FGUI::AREA{GetAbsolutePosition().m_iX, ptParent.m_iY, m_dmSize.m_iWidth, pParent->GetSize().m_iHeight};
+
+      if (FGUI::INPUT.IsCursorInArea(arStrip))
+      {
+        const int iWheel = FGUI::INPUT.ConsumeWheel();
+
+        if (iWheel != 0)
+        {
+          m_scroll.Nudge(static_cast<float>(-iWheel * m_iEntrySpacing), flMax);
+        }
+
+        constexpr int kCue = 26;
+        FGUI::AREA arStart = bHorizontal ? FGUI::AREA{ptParent.m_iX, arStrip.m_iTop, kCue, arStrip.m_iBottom} : FGUI::AREA{arStrip.m_iLeft, ptParent.m_iY, arStrip.m_iRight, kCue};
+        FGUI::AREA arEnd = bHorizontal ? FGUI::AREA{ptParent.m_iX + pParent->GetSize().m_iWidth - kCue, arStrip.m_iTop, kCue, arStrip.m_iBottom} : FGUI::AREA{arStrip.m_iLeft, ptParent.m_iY + pParent->GetSize().m_iHeight - kCue, arStrip.m_iRight, kCue};
+        const bool bStart = m_scroll.Target() > 1.f && FGUI::INPUT.IsCursorInArea(arStart);
+        const bool bEnd = m_scroll.Target() < flMax - 1.f && FGUI::INPUT.IsCursorInArea(arEnd);
+
+        if (bStart || bEnd)
+        {
+          const int iSteps = m_hold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+
+          if (iSteps != 0)
+          {
+            m_scroll.Nudge(static_cast<float>((bEnd ? iSteps : -iSteps) * m_iEntrySpacing), flMax);
+          }
+
+          m_scroll.Update();
+          return;
+        }
+      }
+    }
+
+    m_scroll.Update();
 
     for (std::size_t i = 0; i < m_prgpTabButtons.size(); i++)
     {
-      if (m_nStyle == static_cast<int>(TAB_STYLE::HORIZONTAL))
+      if (!FGUI::INPUT.IsCursorInArea(TabBounds(i)))
       {
-        m_iEntrySpacing = 113;
-
-        arWidgetRegion = { GetAbsolutePosition().m_iX + (static_cast<int>(i) * m_iEntrySpacing), GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
-      }
-      else if (m_nStyle == static_cast<int>(TAB_STYLE::VERTICAL))
-      {
-        m_iEntrySpacing = 33;
-
-        arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY + (static_cast<int>(i) * m_iEntrySpacing), m_dmSize.m_iWidth, m_dmSize.m_iHeight };
+        continue;
       }
 
-      if (FGUI::INPUT.IsCursorInArea(arWidgetRegion))
+      if (FGUI::INPUT.IsKeyPressed(MOUSE_1))
       {
-        if (FGUI::INPUT.IsKeyPressed(MOUSE_1))
+        m_ullSelectedEntry = i;
+
+        if (m_ullSelectedEntry != i)
         {
-          m_ullSelectedEntry = i;
-
-          // loose focus if another tab is selected
-          if (m_ullSelectedEntry != i)
-          { 
-            std::reinterpret_pointer_cast<FGUI::CContainer>(GetParentWidget())->SetFocusedWidget(nullptr);
+          if (const auto pContainer = GetParentContainer())
+          {
+            pContainer->SetFocusedWidget(nullptr);
           }
         }
       }

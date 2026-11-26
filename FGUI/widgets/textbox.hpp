@@ -9,6 +9,7 @@
 #include <string>
 #include <ctype.h>
 #include <algorithm>
+#include <cstdint>
 
 // library includes
 #include "widgets.hpp"
@@ -32,6 +33,9 @@ namespace FGUI
 
     // @brief: get the current text of the textbox
     std::string GetText();
+
+    // @brief: true while the caret is active
+    bool IsEditing() const;
 
     // @brief: set custom text length
     // @args: unsigned int length = text length (characters allowed)
@@ -63,6 +67,19 @@ namespace FGUI
     void Tooltip() override;
 
   private:
+    std::string KeyText(unsigned int key) const;
+    int Repeat(unsigned int key, bool accelerate);
+    void Remember();
+    void InsertText(const std::string &text);
+    void DeleteBackward(bool record);
+    void DeleteForward(bool record);
+    void MoveCaret(int direction);
+    void MoveWord(int direction);
+    void Copy() const;
+    void Paste();
+    void Cut();
+    void Undo();
+
     int m_nStyle;
     std::vector<std::string> m_prgstrBackupText;
     std::string m_strCustomText;
@@ -70,6 +87,9 @@ namespace FGUI
     unsigned int m_uiLength;
     bool m_bIsGettingKey;
     bool m_bIsTextSelected;
+    unsigned int m_uiHeldKey;
+    unsigned int m_uiRepeatDelay;
+    std::uint64_t m_ullNextRepeat;
     FGUI::KEY_STRINGS m_ksStrings;
   };
 

@@ -5,6 +5,11 @@
 // library includes
 #include "container.hpp"
 #include "checkbox.hpp"
+#include "label.hpp"
+#include "tabpanel.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 namespace FGUI
 {
@@ -17,6 +22,7 @@ namespace FGUI
     m_uiKey = 0;
     m_anyFont = 0;
     m_iWidgetScrollOffset = 0;
+    m_iWidgetScrollOffsetX = 0;
     m_fnctCallback = nullptr;
     m_bIsFocusingOnWidget = false;
     m_pParentWidget = nullptr;
@@ -90,7 +96,14 @@ namespace FGUI
       return; // TODO: handle this properly
     }
 
-    jsModule = nlohmann::json::parse(ifsFileToLoad);
+    try
+    {
+      jsModule = nlohmann::json::parse(ifsFileToLoad);
+    }
+    catch (const nlohmann::json::exception &)
+    {
+      return;
+    }
 
     for (std::shared_ptr<FGUI::CWidgets> pWidgets : m_prgpWidgets)
     {
@@ -121,6 +134,11 @@ namespace FGUI
   int CContainer::GetScrollOffset()
   {
     return m_iWidgetScrollOffset;
+  }
+
+  int CContainer::GetScrollOffsetX()
+  {
+    return m_iWidgetScrollOffsetX;
   }
 
   void CContainer::SetFocusedWidget(std::shared_ptr<FGUI::CWidgets> widget)
@@ -167,6 +185,11 @@ namespace FGUI
 
   void CContainer::AddWidget(std::shared_ptr<FGUI::CWidgets> widget, bool padding)
   {
+    if (!widget)
+    {
+      return;
+    }
+
     // set the parent widget
     widget->SetParentWidget(shared_from_this());
 
@@ -207,9 +230,172 @@ namespace FGUI
     }
   }
 
+  bool CContainer::SelectTab(const std::string& title)
+  {
+    for (const std::shared_ptr<FGUI::CWidgets>& pWidget : m_prgpWidgets)
+    {
+      if (!pWidget)
+      {
+        continue;
+      }
+
+      switch (pWidget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::TABPANEL):
+        if (std::static_pointer_cast<FGUI::CTabPanel>(pWidget)->Select(title))
+        {
+          return true;
+        }
+        break;
+      case static_cast<int>(WIDGET_TYPE::CONTAINER):
+        if (std::static_pointer_cast<FGUI::CContainer>(pWidget)->SelectTab(title))
+        {
+          return true;
+        }
+        break;
+      default:
+        break;
+      }
+    }
+
+    return false;
+  }
+
+  void CContainer::ApplyHoverCursor(const std::shared_ptr<FGUI::CWidgets>& widget)
+  {
+    if (!widget)
+    {
+      return;
+    }
+
+    switch (widget->GetType())
+    {
+    case static_cast<int>(WIDGET_TYPE::CONTAINER):
+      SetCursor(std::static_pointer_cast<FGUI::CContainer>(widget)->GetCursor());
+      break;
+    case static_cast<int>(WIDGET_TYPE::TEXTBOX):
+      SetCursor(CURSOR_STYLE::IBEAM);
+      break;
+    case static_cast<int>(WIDGET_TYPE::LABEL):
+      if (std::static_pointer_cast<FGUI::CLabel>(widget)->HasAction())
+      {
+        SetCursor(CURSOR_STYLE::HAND);
+      }
+      break;
+    default:
+      SetCursor(CURSOR_STYLE::HAND);
+      break;
+    }
+  }
+
   void CContainer::SetCursor(FGUI::CURSOR_STYLE style)
   {
     m_nCursorStyle = static_cast<int>(style);
+  }
+
+  FGUI::CURSOR_STYLE CContainer::GetCursor()
+  {
+    return static_cast<FGUI::CURSOR_STYLE>(m_nCursorStyle);
+  }
+
+  int CContainer::ContentEdge(bool horizontal)
+  {
+    int iEdge = 0;
+
+    for (const std::shared_ptr<FGUI::CWidgets> &pWidget : m_prgpWidgets)
+    {
+      if (!pWidget || !pWidget->IsUnlocked())
+      {
+        continue;
+      }
+
+      const int iFar = horizontal ? pWidget->GetPosition().m_iX + pWidget->GetSize().m_iWidth : pWidget->GetPosition().m_iY + pWidget->GetSize().m_iHeight;
+      iEdge = std::max(iEdge, iFar);
+    }
+
+    return iEdge;
+  }
+
+  float CContainer::ScrollMax(bool horizontal)
+  {
+    if (m_bScrollBarState)
+    {
+      return 0.f;
+    }
+
+    const int iContent = ContentEdge(horizontal);
+    const int iLimit = horizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight;
+    int iInset = 16;
+
+    if (!GetParentWidget())
+    {
+      iInset += horizontal ? 10 : 35;
+    }
+
+    return static_cast<float>(std::max(0, iContent + iInset - iLimit));
+  }
+
+  int CContainer::BuildScrollCues(SScrollCue cues[4])
+  {
+    const float flMaxX = ScrollMax(true);
+    const float flMaxY = ScrollMax(false);
+
+    if (flMaxX <= 0.f && flMaxY <= 0.f)
+    {
+      return 0;
+    }
+
+    const bool bWindow = !GetParentWidget();
+    const FGUI::AREA arPanel = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+    const int iRadius = bWindow ? 14 : 10;
+    const int iTop = bWindow ? arPanel.m_iTop + 34 : arPanel.m_iTop;
+    const int iHeight = bWindow ? arPanel.m_iBottom - 34 : arPanel.m_iBottom;
+    constexpr int kCue = 26;
+    int iCount = 0;
+
+    if (flMaxY > 0.f)
+    {
+      const float flTop = std::min(m_scroll.Target() / 36.f, 1.f);
+      const float flBottom = std::min((flMaxY - m_scroll.Target()) / 36.f, 1.f);
+      cues[iCount++] = {arPanel.m_iLeft, iTop, arPanel.m_iRight, kCue, false, false, flTop, bWindow ? 0 : iRadius, bWindow ? 0 : 1};
+      cues[iCount++] = {arPanel.m_iLeft, arPanel.m_iTop + arPanel.m_iBottom - kCue, arPanel.m_iRight, kCue, true, false, flBottom, iRadius, 2};
+    }
+
+    if (flMaxX > 0.f)
+    {
+      const float flLeft = std::min(m_scrollX.Target() / 36.f, 1.f);
+      const float flRight = std::min((flMaxX - m_scrollX.Target()) / 36.f, 1.f);
+      cues[iCount++] = {arPanel.m_iLeft, iTop, kCue, iHeight, false, true, flLeft, iRadius, bWindow ? 5 : 6};
+      cues[iCount++] = {arPanel.m_iLeft + arPanel.m_iRight - kCue, iTop, kCue, iHeight, true, true, flRight, iRadius, bWindow ? 8 : 7};
+    }
+
+    return iCount;
+  }
+
+  bool CContainer::CursorOnScrollCue()
+  {
+    if (m_pFocusedWidget && FGUI::INPUT.IsCursorInArea(m_pFocusedWidget->InteractiveArea()))
+    {
+      return false;
+    }
+
+    SScrollCue cues[4] = {};
+    const int iCount = BuildScrollCues(cues);
+
+    for (int i = 0; i < iCount; ++i)
+    {
+      if (cues[i].m_flAmount <= 0.01f)
+      {
+        continue;
+      }
+
+      if (FGUI::INPUT.IsCursorInArea({cues[i].m_iX, cues[i].m_iY, cues[i].m_iWidth, cues[i].m_iHeight}))
+      {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   void CContainer::Geometry(FGUI::WIDGET_STATUS status)
@@ -217,16 +403,26 @@ namespace FGUI
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
 
     FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+    bool bGroup = false;
 
     // if the container doesn't have a parent widget, it will behave like a normal window
     if (!GetParentWidget())
     {
-      // container body
-      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, {45, 45, 45});
-      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 31, arWidgetRegion.m_iRight - 2, (arWidgetRegion.m_iBottom - 30) - 2, {245, 245, 245});
+      FGUI::STYLE.Panel(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, 14, false, true);
+      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 12, arWidgetRegion.m_iTop + 33, arWidgetRegion.m_iRight - 24, 2, FGUI::STYLE.Border());
 
-      // container title
-      FGUI::RENDER.Text(m_ptPosition.m_iX + 10, m_ptPosition.m_iY + 10, m_anyFont, {255, 255, 255}, m_strTitle);
+      m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+      dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+
+      if (m_strTitle.length() > 0)
+      {
+        const int iTitleW = dmTitleTextSize.m_iWidth + 16;
+        const int iTitleH = dmTitleTextSize.m_iHeight + 4;
+        const int iTitleX = arWidgetRegion.m_iLeft + (arWidgetRegion.m_iRight - iTitleW) / 2;
+        const int iTitleY = arWidgetRegion.m_iTop + (33 - iTitleH) / 2;
+        FGUI::RENDER.RoundedRectangle(iTitleX, iTitleY, iTitleW, iTitleH, 4, FGUI::STYLE.Surface());
+        FGUI::RENDER.Text(iTitleX + 8, iTitleY + 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
+      }
 
       // if the container has a function
       if (m_fnctCallback)
@@ -237,48 +433,44 @@ namespace FGUI
     }
     else // otherwise, behave like a normal groupbox
     {
-      // groupbox body
-      if (m_strTitle.length() > 0)
-      {
-        FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, 5, 1, {220, 220, 200});                                                                                           // top1
-        FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + dmTitleTextSize.m_iWidth) + 10, arWidgetRegion.m_iTop, (arWidgetRegion.m_iRight - dmTitleTextSize.m_iWidth) - 10, 1, {220, 220, 200}); // top2
-      }
-      else
-      {
-        FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, 1, {220, 220, 200}); // top1
-      }
+      bGroup = true;
+      m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+      dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
 
-      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, 1, arWidgetRegion.m_iBottom, {220, 220, 220});                                               // left
-      FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight), arWidgetRegion.m_iTop, 1, arWidgetRegion.m_iBottom, {220, 220, 220});                   // right
-      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop + arWidgetRegion.m_iBottom), arWidgetRegion.m_iRight, 1, {220, 220, 220});                   // bottom
-      FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + 1), (arWidgetRegion.m_iTop + 1), (arWidgetRegion.m_iRight - 2), (arWidgetRegion.m_iBottom - 2), {245, 245, 245}); // background
+      FGUI::STYLE.GroupBox(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom);
 
-      // groupbox label
-      if (m_strTitle.length() > 0)
-      {
-        FGUI::RENDER.Text((arWidgetRegion.m_iLeft + 10), arWidgetRegion.m_iTop - (dmTitleTextSize.m_iHeight / 2), m_anyFont, {35, 35, 35}, m_strTitle);
-      }
-
-      if (m_bScrollBarState)
+      if (m_bScrollBarState && !m_prgpWidgets.empty())
       {
         FGUI::AREA arScrollBarRegion = {(arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 15, arWidgetRegion.m_iTop, 15, m_dmSize.m_iHeight};
 
         static constexpr FGUI::DIMENSION dmScrollBarThumbWidth = {8, 5};
 
-        // scrollbar thumb size
-        float flScrollbarThumbSize = ((m_dmSize.m_iHeight - m_prgpWidgets.back()->GetSize().m_iHeight) /
-                                      static_cast<float>(m_prgpWidgets.back()->GetPosition().m_iY)) *
-                                     static_cast<float>((m_dmSize.m_iHeight - m_prgpWidgets.back()->GetSize().m_iHeight));
+        const auto pLastWidget = m_prgpWidgets.back();
+        const float flContentY = static_cast<float>(pLastWidget->GetPosition().m_iY);
+        const float flViewHeight = static_cast<float>(m_dmSize.m_iHeight);
+        const float flLastHeight = static_cast<float>(pLastWidget->GetSize().m_iHeight);
 
-        // calculate the scrollbar thumb position
-        float flScrollbarThumbPosition = ((m_dmSize.m_iHeight - 10) - flScrollbarThumbSize) * static_cast<float>(m_iWidgetScrollOffset /
-                                                                                                                 static_cast<float>((m_prgpWidgets.back()->GetPosition().m_iY + m_prgpWidgets.back()->GetSize().m_iHeight) - (m_dmSize.m_iHeight - 10)));
+        float flScrollbarThumbSize = flViewHeight;
+        float flScrollbarThumbPosition = 0.f;
 
-        // scrollbar body
-        FGUI::RENDER.Rectangle(arScrollBarRegion.m_iLeft, arScrollBarRegion.m_iTop, arScrollBarRegion.m_iRight, arScrollBarRegion.m_iBottom, {235, 235, 235});
+        if (flContentY > 1.f)
+        {
+          flScrollbarThumbSize = ((flViewHeight - flLastHeight) / flContentY) * (flViewHeight - flLastHeight);
 
-        // scrollbar thumb
-        FGUI::RENDER.Rectangle((arScrollBarRegion.m_iLeft + 4), (arScrollBarRegion.m_iTop + flScrollbarThumbPosition) + 5, dmScrollBarThumbWidth.m_iWidth, flScrollbarThumbSize, {220, 223, 231});
+          const float flDenom = (flContentY + flLastHeight) - (flViewHeight - 10.f);
+          if (flDenom > 0.f)
+          {
+            flScrollbarThumbPosition = ((flViewHeight - 10.f) - flScrollbarThumbSize) * (static_cast<float>(m_iWidgetScrollOffset) / flDenom);
+          }
+        }
+
+        if (flScrollbarThumbSize < static_cast<float>(dmScrollBarThumbWidth.m_iHeight))
+        {
+          flScrollbarThumbSize = static_cast<float>(dmScrollBarThumbWidth.m_iHeight);
+        }
+
+        FGUI::RENDER.RoundedRectangle(arScrollBarRegion.m_iLeft, arScrollBarRegion.m_iTop, arScrollBarRegion.m_iRight, arScrollBarRegion.m_iBottom, 6, FGUI::STYLE.Track());
+        FGUI::RENDER.RoundedRectangle((arScrollBarRegion.m_iLeft + 4), (arScrollBarRegion.m_iTop + flScrollbarThumbPosition) + 5, dmScrollBarThumbWidth.m_iWidth, static_cast<int>(flScrollbarThumbSize), 4, FGUI::STYLE.Accent(), false, false);
       }
     }
 
@@ -298,6 +490,16 @@ namespace FGUI
         // tell the container to skip this widget
         bSkipWidget = true;
       }
+    }
+
+    const bool bWindow = !GetParentWidget();
+    const bool bClipContent = ScrollMax(true) > 0.f || ScrollMax(false) > 0.f;
+
+    if (bClipContent)
+    {
+      const int iClipY = bWindow ? arWidgetRegion.m_iTop + 34 : arWidgetRegion.m_iTop + 1;
+      const int iClipH = bWindow ? arWidgetRegion.m_iBottom - 35 : arWidgetRegion.m_iBottom - 2;
+      FGUI::RENDER.PushClip(arWidgetRegion.m_iLeft + 1, iClipY, arWidgetRegion.m_iRight - 2, iClipH);
     }
 
     // iterate over the rest of the widgets
@@ -344,6 +546,28 @@ namespace FGUI
           pWidgets->Geometry(wsWidgetStatus);
         }
       }
+    }
+
+    if (bClipContent)
+    {
+      FGUI::RENDER.PopClip();
+
+      SScrollCue cues[4] = {};
+      const int iCueCount = BuildScrollCues(cues);
+
+      for (int iCue = 0; iCue < iCueCount; ++iCue)
+      {
+        FGUI::STYLE.ScrollCue(cues[iCue].m_iX, cues[iCue].m_iY, cues[iCue].m_iWidth, cues[iCue].m_iHeight, cues[iCue].m_bTowardEnd, cues[iCue].m_bHorizontal, cues[iCue].m_flAmount, cues[iCue].m_iRadius, cues[iCue].m_iCorners);
+      }
+    }
+
+    // The top fade covers the edge the title sits on, so the label is drawn after it.
+    if (bGroup && m_strTitle.length() > 0)
+    {
+      const int iTitleX = arWidgetRegion.m_iLeft + 12;
+      const int iTitleY = arWidgetRegion.m_iTop - (dmTitleTextSize.m_iHeight / 2);
+      FGUI::RENDER.RoundedRectangle(iTitleX - 6, iTitleY - 1, dmTitleTextSize.m_iWidth + 12, dmTitleTextSize.m_iHeight + 2, 4, FGUI::STYLE.Surface());
+      FGUI::RENDER.Text(iTitleX, iTitleY, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
     }
 
     // now the container can draw skipped widgets
@@ -477,8 +701,15 @@ namespace FGUI
           }
         }
 
-        // clamp scrolling
-        m_iWidgetScrollOffset = std::clamp(m_iWidgetScrollOffset, 0, std::max(0, ((m_prgpWidgets.back()->GetPosition().m_iY + (m_prgpWidgets.back()->GetSize().m_iHeight + 15))) - m_dmSize.m_iHeight));
+        if (m_prgpWidgets.empty())
+        {
+          m_iWidgetScrollOffset = 0;
+        }
+        else
+        {
+          const auto pLastWidget = m_prgpWidgets.back();
+          m_iWidgetScrollOffset = std::clamp(m_iWidgetScrollOffset, 0, std::max(0, ((pLastWidget->GetPosition().m_iY + (pLastWidget->GetSize().m_iHeight + 15))) - m_dmSize.m_iHeight));
+        }
       }
     }
 
@@ -509,7 +740,7 @@ namespace FGUI
             pWidgetToSkip->Update();
 
             // check if the skipped widget can be clicked
-            if (GetFocusedWidget()->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arSkippedWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && bSkipWidget)
+            if (GetFocusedWidget() && GetFocusedWidget()->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arSkippedWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && bSkipWidget && !CursorOnScrollCue())
             {
               pWidgetToSkip->Input();
 
@@ -526,7 +757,7 @@ namespace FGUI
           pWidgetToSkip->Update();
 
           // check if the skipped widget can be clicked
-          if (GetFocusedWidget()->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arSkippedWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && bSkipWidget)
+          if (GetFocusedWidget() && GetFocusedWidget()->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arSkippedWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && bSkipWidget && !CursorOnScrollCue())
           {
             pWidgetToSkip->Input();
 
@@ -541,18 +772,7 @@ namespace FGUI
         // change cursor
         if (pWidgetToSkip && FGUI::INPUT.IsCursorInArea(arSkippedWidgetRegion) && pWidgetToSkip->GetType() != static_cast<int>(WIDGET_TYPE::TABPANEL) && bSkipWidget)
         {
-          if (pWidgetToSkip->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
-          {
-            SetCursor(CURSOR_STYLE::ARROW);
-          }
-          else if (pWidgetToSkip->GetType() == static_cast<int>(WIDGET_TYPE::TEXTBOX))
-          {
-            SetCursor(CURSOR_STYLE::IBEAM);
-          }
-          else
-          {
-            SetCursor(CURSOR_STYLE::HAND);
-          }
+          ApplyHoverCursor(pWidgetToSkip);
         }
       }
     }
@@ -572,7 +792,9 @@ namespace FGUI
           }
         }
 
-        FGUI::AREA arWidgetRegion;
+        FGUI::AREA arWidgetRegion = {0, 0, 0, 0};
+        bool bRegionValid = false;
+        const bool bCovered = m_pFocusedWidget && m_pFocusedWidget != pWidgets && FGUI::INPUT.IsCursorInArea(m_pFocusedWidget->InteractiveArea());
 
         if (m_bScrollBarState)
         {
@@ -593,8 +815,10 @@ namespace FGUI
               arWidgetRegion = {pWidgets->GetAbsolutePosition().m_iX, pWidgets->GetAbsolutePosition().m_iY, pWidgets->GetSize().m_iWidth, pWidgets->GetSize().m_iHeight};
             }
 
+            bRegionValid = true;
+
             // check if the widget can be clicked
-            if (pWidgets->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && !bSkipWidget)
+            if (pWidgets->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && !bSkipWidget && !bCovered && !CursorOnScrollCue())
             {
               pWidgets->Input();
 
@@ -626,8 +850,10 @@ namespace FGUI
             arWidgetRegion = {pWidgets->GetAbsolutePosition().m_iX, pWidgets->GetAbsolutePosition().m_iY, pWidgets->GetSize().m_iWidth, pWidgets->GetSize().m_iHeight};
           }
 
+          bRegionValid = true;
+
           // check if the widget can be clicked
-          if (pWidgets->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && !bSkipWidget)
+          if (pWidgets->GetFlags(WIDGET_FLAG::CLICKABLE) && FGUI::INPUT.IsCursorInArea(arWidgetRegion) && FGUI::INPUT.IsKeyPressed(MOUSE_1) && !bSkipWidget && !bCovered && !CursorOnScrollCue())
           {
             pWidgets->Input();
 
@@ -643,22 +869,90 @@ namespace FGUI
         }
 
         // change cursor
-        if (pWidgets && FGUI::INPUT.IsCursorInArea(arWidgetRegion) && pWidgets->GetType() != static_cast<int>(WIDGET_TYPE::TABPANEL) && !bSkipWidget)
+        if (bRegionValid && pWidgets && FGUI::INPUT.IsCursorInArea(arWidgetRegion) && pWidgets->GetType() != static_cast<int>(WIDGET_TYPE::TABPANEL) && !bSkipWidget && !bCovered)
         {
-          if (pWidgets->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
+          ApplyHoverCursor(pWidgets);
+        }
+      }
+    }
+
+    if (!m_bScrollBarState)
+    {
+      const float flMaxY = ScrollMax(false);
+      const float flMaxX = ScrollMax(true);
+      FGUI::AREA arPanel = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+
+      if ((flMaxX > 0.f || flMaxY > 0.f) && FGUI::INPUT.IsCursorInArea(arPanel) && !(m_pFocusedWidget && FGUI::INPUT.IsCursorInArea(m_pFocusedWidget->InteractiveArea())))
+      {
+        const int iWheel = FGUI::INPUT.ConsumeWheel();
+        const bool bSideways = FGUI::INPUT.IsKeyHeld(KEY_LSHIFT) || FGUI::INPUT.IsKeyHeld(KEY_RSHIFT) || flMaxY <= 0.f;
+
+        if (iWheel != 0)
+        {
+          if (bSideways && flMaxX > 0.f)
           {
-            SetCursor(CURSOR_STYLE::ARROW);
+            m_scrollX.Nudge(static_cast<float>(-iWheel * 36), flMaxX);
           }
-          else if (pWidgets->GetType() == static_cast<int>(WIDGET_TYPE::TEXTBOX))
+          else if (flMaxY > 0.f)
           {
-            SetCursor(CURSOR_STYLE::IBEAM);
+            m_scroll.Nudge(static_cast<float>(-iWheel * 36), flMaxY);
+          }
+        }
+
+        SScrollCue cues[4] = {};
+        const int iCueCount = BuildScrollCues(cues);
+
+        for (int iCue = 0; iCue < iCueCount; ++iCue)
+        {
+          if (cues[iCue].m_flAmount <= 0.01f || !FGUI::INPUT.IsCursorInArea({cues[iCue].m_iX, cues[iCue].m_iY, cues[iCue].m_iWidth, cues[iCue].m_iHeight}))
+          {
+            continue;
+          }
+
+          const int iSteps = m_hold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+
+          if (iSteps == 0)
+          {
+            break;
+          }
+
+          const float flStep = static_cast<float>((cues[iCue].m_bTowardEnd ? iSteps : -iSteps) * 36);
+
+          if (cues[iCue].m_bHorizontal)
+          {
+            m_scrollX.Nudge(flStep, flMaxX);
           }
           else
           {
-            SetCursor(CURSOR_STYLE::HAND);
+            m_scroll.Nudge(flStep, flMaxY);
           }
+
+          break;
         }
       }
+
+      if (flMaxY <= 0.f)
+      {
+        m_scroll.Snap(0.f, 0.f);
+      }
+      else if (m_scroll.Target() > flMaxY)
+      {
+        m_scroll.SetTarget(flMaxY, flMaxY);
+      }
+
+      if (flMaxX <= 0.f)
+      {
+        m_scrollX.Snap(0.f, 0.f);
+      }
+      else if (m_scrollX.Target() > flMaxX)
+      {
+        m_scrollX.SetTarget(flMaxX, flMaxX);
+      }
+
+      m_scroll.Update();
+      m_scrollX.Update();
+      m_iWidgetScrollOffset = static_cast<int>(std::lround(m_scroll.Offset()));
+      m_iWidgetScrollOffsetX = static_cast<int>(std::lround(m_scrollX.Offset()));
     }
   }
 
@@ -714,7 +1008,8 @@ namespace FGUI
       if (pWidgets && pWidgets->IsUnlocked() && pWidgets->GetFlags(WIDGET_FLAG::DRAWABLE))
       {
         // avoid drawing tooltips when a widget is being focused
-        if (!std::reinterpret_pointer_cast<FGUI::CContainer>(pWidgets->GetParentWidget())->GetFocusedWidget())
+        const auto pParent = std::static_pointer_cast<FGUI::CContainer>(pWidgets->GetParentWidget());
+        if (pParent && !pParent->GetFocusedWidget())
         {
           FGUI::AREA arWidgetRegion = {pWidgets->GetAbsolutePosition().m_iX, pWidgets->GetAbsolutePosition().m_iY, pWidgets->GetSize().m_iWidth, pWidgets->GetSize().m_iHeight};
 
@@ -770,6 +1065,17 @@ namespace FGUI
       FGUI::RENDER.Rectangle(ptCursorPos.m_iX + 8, ptCursorPos.m_iY + 14, 1, 4, {245, 245, 254});
       FGUI::RENDER.Rectangle(ptCursorPos.m_iX + 9, ptCursorPos.m_iY + 16, 1, 2, {245, 245, 254});
 
+      break;
+    }
+    case static_cast<int>(CURSOR_STYLE::IBEAM):
+    {
+      FGUI::RENDER.Rectangle(ptCursorPos.m_iX - 3, ptCursorPos.m_iY - 8, 7, 3, {1, 1, 1});
+      FGUI::RENDER.Rectangle(ptCursorPos.m_iX - 3, ptCursorPos.m_iY + 6, 7, 3, {1, 1, 1});
+      FGUI::RENDER.Rectangle(ptCursorPos.m_iX - 1, ptCursorPos.m_iY - 6, 3, 13, {1, 1, 1});
+
+      FGUI::RENDER.Rectangle(ptCursorPos.m_iX - 2, ptCursorPos.m_iY - 7, 5, 1, {245, 245, 254});
+      FGUI::RENDER.Rectangle(ptCursorPos.m_iX - 2, ptCursorPos.m_iY + 7, 5, 1, {245, 245, 254});
+      FGUI::RENDER.Rectangle(ptCursorPos.m_iX, ptCursorPos.m_iY - 6, 1, 13, {245, 245, 254});
       break;
     }
     case static_cast<int>(CURSOR_STYLE::HAND):

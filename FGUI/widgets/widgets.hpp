@@ -12,8 +12,11 @@
 #include <exception>
 
 // library internal includes
-#include "../internal/aliases.hpp"
 #include "../internal/definitions.hpp"
+#include "../internal/helpers.hpp"
+#include "../renderer/d3d12.hpp"
+#include "../input/input.hpp"
+#include "../internal/theme.hpp"
 
 // external dependencies
 #include "../dependencies/external/json.hpp"
@@ -26,6 +29,7 @@ namespace FGUI
   {
     friend class FGUI::CContainer;
   public:
+    CWidgets();
     // @brief: set the default position of the widget
     // @args: unsigned int x, unsigned int y = pixels coordinates (on the screen)
     void SetPosition(unsigned int x, unsigned int y);
@@ -103,6 +107,12 @@ namespace FGUI
 
     // @brief: get the current parent widget
     std::shared_ptr<FGUI::CWidgets> GetParentWidget();
+
+    // @brief: parent when it is a container, otherwise null
+    std::shared_ptr<FGUI::CContainer> GetParentContainer();
+
+    // @brief: area that should block clicks to widgets underneath while this widget is focused
+    virtual FGUI::AREA InteractiveArea();
 
   protected:
     // @brief: populate widget geometry (draw widget)

@@ -6,6 +6,9 @@
 #include "multibox.hpp"
 #include "container.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace FGUI
 {
 
@@ -35,11 +38,21 @@ namespace FGUI
 
   void CMultiBox::SetValue(std::size_t index, bool value)
   {
+    if (index >= m_prgpEntries.second.size())
+    {
+      return;
+    }
+
     m_prgpEntries.second[index] = value;
   }
 
   std::size_t CMultiBox::GetValue(std::size_t index)
   {
+    if (index >= m_prgpEntries.second.size())
+    {
+      return 0;
+    }
+
     return m_prgpEntries.second[index];
   }
 
@@ -53,22 +66,13 @@ namespace FGUI
   {
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_iCustomHeight};
 
+    m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+
     FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
 
-    // multibox body
-    if (status == FGUI::WIDGET_STATUS::HOVERED || m_bIsOpened)
-    {
-      FGUI::RENDER.Outline(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, {195, 195, 195});
-      FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + 1), (arWidgetRegion.m_iTop + 1), (arWidgetRegion.m_iRight - 2), (arWidgetRegion.m_iBottom - 2), {255, 255, 235});
-    }
-    else
-    {
-      FGUI::RENDER.Outline(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, {220, 220, 220});
-      FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + 1), (arWidgetRegion.m_iTop + 1), (arWidgetRegion.m_iRight - 2), (arWidgetRegion.m_iBottom - 2), {255, 255, 255});
-    }
+    FGUI::STYLE.FieldBox(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, status == FGUI::WIDGET_STATUS::HOVERED || m_bIsOpened);
 
-    // multibox label
-    FGUI::RENDER.Text((arWidgetRegion.m_iLeft + 10), arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - (dmTitleTextSize.m_iHeight / 2), m_anyFont, {35, 35, 35}, m_strTitle + ":");
+    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
 
     // string format
     std::string strMultiString = {};
@@ -104,94 +108,186 @@ namespace FGUI
       strMultiString.assign("None");
     }
 
-    // draw current selected entry
-    FGUI::RENDER.Text(arWidgetRegion.m_iLeft + (dmTitleTextSize.m_iWidth + 20), arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - (dmTitleTextSize.m_iHeight / 2), m_anyFont, {35, 35, 35}, strMultiString);
+    FGUI::DIMENSION dmValueTextSize = FGUI::RENDER.GetTextSize(m_anyFont, strMultiString);
+    FGUI::RENDER.Text(arWidgetRegion.m_iLeft + 10, arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - (dmValueTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), strMultiString);
 
     if (m_bIsOpened)
     {
-      // dropdown list body
-      FGUI::RENDER.Outline(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop + 21), arWidgetRegion.m_iRight, (m_prgpEntries.first.size() * m_iEntrySpacing), {121, 180, 209});
-      FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + 1), (arWidgetRegion.m_iTop + 21) + 1, (arWidgetRegion.m_iRight - 2), (m_prgpEntries.first.size() * m_iEntrySpacing) - 2, {255, 255, 255});
+      constexpr int kMaxRows = 10;
+      constexpr int kCue = 26;
+      const int iCount = static_cast<int>(m_prgpEntries.first.size());
+      const int iVisible = iCount > kMaxRows ? kMaxRows : iCount;
+      const float flOffset = m_scroll.Offset();
+      const float flMaxScroll = static_cast<float>(std::max(0, iCount - iVisible) * m_iEntrySpacing);
+      const int iPanelTop = arWidgetRegion.m_iTop + 21;
+      const int iPanelHeight = iVisible * m_iEntrySpacing;
 
-      for (std::size_t i = 0; i < m_prgpEntries.first.size(); i++)
+      FGUI::STYLE.Panel(arWidgetRegion.m_iLeft, iPanelTop, arWidgetRegion.m_iRight, iPanelHeight, 8, false);
+      FGUI::RENDER.PushClip(arWidgetRegion.m_iLeft + 1, iPanelTop + 1, arWidgetRegion.m_iRight - 2, iPanelHeight - 2);
+
+      for (int i = 0; i < iCount; i++)
       {
-        FGUI::AREA arEntryRegion = {arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop + 21) + (static_cast<int>(i) * m_iEntrySpacing), arWidgetRegion.m_iRight, m_iEntrySpacing};
+        const int iRowY = iPanelTop + static_cast<int>(static_cast<float>(i * m_iEntrySpacing) - flOffset);
 
-        // check if the user is hovering/have selected an entry
-        if (FGUI::INPUT.IsCursorInArea(arEntryRegion) || m_prgpEntries.second[i])
+        if (iRowY + m_iEntrySpacing <= iPanelTop || iRowY >= iPanelTop + iPanelHeight)
         {
-          FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, {25, 145, 255});
-          FGUI::RENDER.Text(arEntryRegion.m_iLeft + 5, arEntryRegion.m_iTop + 2, m_anyFont, {255, 255, 255}, m_prgpEntries.first[i]);
+          continue;
+        }
+
+        FGUI::AREA arEntryRegion = {arWidgetRegion.m_iLeft, iRowY, arWidgetRegion.m_iRight, m_iEntrySpacing};
+        const bool bAtTop = std::abs(iRowY - iPanelTop) <= 2;
+        const bool bAtBottom = std::abs((iRowY + m_iEntrySpacing) - (iPanelTop + iPanelHeight)) <= 2;
+        const int iEdge = (bAtTop && bAtBottom) ? 3 : bAtTop ? 1 : bAtBottom ? 2 : 0;
+
+        if (FGUI::INPUT.IsCursorInArea(arEntryRegion) || m_prgpEntries.second[static_cast<std::size_t>(i)])
+        {
+          FGUI::STYLE.Selection(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, FGUI::INPUT.IsCursorInArea(arEntryRegion), iEdge);
+          FGUI::RENDER.Text(arEntryRegion.m_iLeft + 8, arEntryRegion.m_iTop + 2, m_anyFont, {255, 255, 255}, m_prgpEntries.first[static_cast<std::size_t>(i)]);
         }
         else
         {
-          FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft + 1, (arEntryRegion.m_iTop + arEntryRegion.m_iBottom), arEntryRegion.m_iRight - 1, 1, {205, 205, 205});
-          FGUI::RENDER.Text(arEntryRegion.m_iLeft + 5, arEntryRegion.m_iTop + 2, m_anyFont, {35, 35, 35}, m_prgpEntries.first[i]);
+          if (!bAtBottom)
+          {
+            FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft + 1, (arEntryRegion.m_iTop + arEntryRegion.m_iBottom) - 1, arEntryRegion.m_iRight - 2, 1, FGUI::STYLE.Hairline());
+          }
+
+          FGUI::RENDER.Text(arEntryRegion.m_iLeft + 8, arEntryRegion.m_iTop + 2, m_anyFont, FGUI::STYLE.Text(), m_prgpEntries.first[static_cast<std::size_t>(i)]);
         }
       }
+
+      FGUI::RENDER.PopClip();
+
+      const float flTopFade = flMaxScroll > 0.f ? std::min(m_scroll.Target() / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+      const float flBottomFade = flMaxScroll > 0.f ? std::min((flMaxScroll - m_scroll.Target()) / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+      FGUI::STYLE.ScrollCue(arWidgetRegion.m_iLeft, iPanelTop, arWidgetRegion.m_iRight, kCue, false, false, flTopFade);
+      FGUI::STYLE.ScrollCue(arWidgetRegion.m_iLeft, iPanelTop + iPanelHeight - kCue, arWidgetRegion.m_iRight, kCue, true, false, flBottomFade);
     }
 
-    // multibox dropdown arrow body
-    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight - 10) - 8, arWidgetRegion.m_iTop + ((arWidgetRegion.m_iBottom / 2) - 3) + 1, 8, 1, {20, 20, 20});
-    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight - 10) - 7, arWidgetRegion.m_iTop + ((arWidgetRegion.m_iBottom / 2) - 3) + 2, 6, 1, {20, 20, 20});
-    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight - 10) - 6, arWidgetRegion.m_iTop + ((arWidgetRegion.m_iBottom / 2) - 3) + 3, 4, 1, {20, 20, 20});
-    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight - 10) - 5, arWidgetRegion.m_iTop + ((arWidgetRegion.m_iBottom / 2) - 3) + 4, 2, 1, {20, 20, 20});
+    // three bars, since this control picks several entries rather than one
+    const int iIconX = (arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 20;
+    const int iIconY = arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - 4;
+    FGUI::RENDER.Rectangle(iIconX, iIconY, 10, 2, FGUI::STYLE.SoftAccent());
+    FGUI::RENDER.Rectangle(iIconX, iIconY + 3, 10, 2, FGUI::STYLE.SoftAccent());
+    FGUI::RENDER.Rectangle(iIconX, iIconY + 6, 10, 2, FGUI::STYLE.SoftAccent());
   }
 
   void CMultiBox::Update()
   {
+    constexpr int kMaxRows = 10;
+    constexpr int kCue = 26;
+    const int iCount = static_cast<int>(m_prgpEntries.first.size());
+    const int iVisible = iCount > kMaxRows ? kMaxRows : iCount;
+    const float flMaxScroll = static_cast<float>(std::max(0, iCount - iVisible) * m_iEntrySpacing);
+
     if (m_bIsOpened)
     {
-      // keep widget focused
-      std::reinterpret_pointer_cast<FGUI::CContainer>(GetParentWidget())->SetFocusedWidget(shared_from_this());
+      if (const auto pContainer = GetParentContainer())
+      {
+        pContainer->SetFocusedWidget(shared_from_this());
+      }
 
-      m_dmSize.m_iHeight = m_iEntrySpacing + (m_prgpEntries.first.size() * m_iEntrySpacing) + 2;
+      m_dmSize.m_iHeight = m_iEntrySpacing + (iVisible * m_iEntrySpacing) + 2;
+
+      FGUI::AREA arPanel = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY + 21, m_dmSize.m_iWidth, iVisible * m_iEntrySpacing};
+
+      if (FGUI::INPUT.IsCursorInArea(arPanel) && flMaxScroll > 0.f)
+      {
+        const int iWheel = FGUI::INPUT.ConsumeWheel();
+
+        if (iWheel != 0)
+        {
+          m_scroll.Nudge(static_cast<float>(-iWheel * m_iEntrySpacing), flMaxScroll);
+        }
+
+        const bool bShowTop = m_scroll.Target() > 1.f;
+        const bool bShowBottom = m_scroll.Target() < flMaxScroll - 1.f;
+        FGUI::AREA arTop = {arPanel.m_iLeft, arPanel.m_iTop, arPanel.m_iRight, kCue};
+        FGUI::AREA arBottom = {arPanel.m_iLeft, arPanel.m_iTop + arPanel.m_iBottom - kCue, arPanel.m_iRight, kCue};
+
+        if ((bShowTop && FGUI::INPUT.IsCursorInArea(arTop)) || (bShowBottom && FGUI::INPUT.IsCursorInArea(arBottom)))
+        {
+          const int iDirection = FGUI::INPUT.IsCursorInArea(arBottom) ? 1 : -1;
+          const int iSteps = m_hold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+
+          if (iSteps != 0)
+          {
+            m_scroll.Nudge(static_cast<float>(iDirection * iSteps * m_iEntrySpacing), flMaxScroll);
+          }
+        }
+      }
     }
     else
     {
-      // restore widget size
       m_dmSize.m_iHeight = m_iCustomHeight;
+      m_scroll.Snap(0.f, 0.f);
     }
 
-    // close dropdown if another widget is being focused
-    if (std::reinterpret_pointer_cast<FGUI::CContainer>(GetParentWidget())->GetFocusedWidget() != shared_from_this())
+    m_scroll.Update();
+
+    if (const auto pContainer = GetParentContainer())
     {
-      m_bIsOpened = false;
+      if (pContainer->GetFocusedWidget() != shared_from_this())
+      {
+        m_bIsOpened = false;
+      }
     }
   }
 
   void CMultiBox::Input()
   {
+    constexpr int kMaxRows = 10;
+    constexpr int kCue = 26;
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_iCustomHeight};
 
-    // toggle dropdown list on and off
     if (FGUI::INPUT.IsCursorInArea(arWidgetRegion))
     {
       m_bIsOpened = !m_bIsOpened;
     }
 
-    if (m_bIsOpened)
+    if (!m_bIsOpened || FGUI::INPUT.IsCursorInArea(arWidgetRegion))
     {
-      if (!FGUI::INPUT.IsCursorInArea(arWidgetRegion))
+      return;
+    }
+
+    const int iCount = static_cast<int>(m_prgpEntries.first.size());
+    const int iVisible = iCount > kMaxRows ? kMaxRows : iCount;
+    const int iPanelTop = GetAbsolutePosition().m_iY + 21;
+    const int iPanelHeight = iVisible * m_iEntrySpacing;
+    const float flMaxScroll = static_cast<float>(std::max(0, iCount - iVisible) * m_iEntrySpacing);
+    FGUI::AREA arTop = {GetAbsolutePosition().m_iX, iPanelTop, m_dmSize.m_iWidth, kCue};
+    FGUI::AREA arBottom = {GetAbsolutePosition().m_iX, iPanelTop + iPanelHeight - kCue, m_dmSize.m_iWidth, kCue};
+
+    if ((m_scroll.Target() > 1.f && FGUI::INPUT.IsCursorInArea(arTop)) || (m_scroll.Target() < flMaxScroll - 1.f && FGUI::INPUT.IsCursorInArea(arBottom)))
+    {
+      return;
+    }
+
+    const float flOffset = m_scroll.Offset();
+
+    for (int i = 0; i < iCount; i++)
+    {
+      const int iRowY = iPanelTop + static_cast<int>(static_cast<float>(i * m_iEntrySpacing) - flOffset);
+
+      if (iRowY + m_iEntrySpacing <= iPanelTop || iRowY >= iPanelTop + iPanelHeight)
       {
-        for (std::size_t i = 0; i < m_prgpEntries.first.size(); i++)
-        {
-          FGUI::AREA arEntryRegion = {arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop + 21) + (static_cast<int>(i) * m_iEntrySpacing), arWidgetRegion.m_iRight, m_iEntrySpacing};
-
-          if (FGUI::INPUT.IsCursorInArea(arEntryRegion))
-          {
-            // select an entry
-            m_prgpEntries.second[i] = !m_prgpEntries.second[i];
-
-            if (m_prgpEntries.second[i])
-            {
-              // close dropdown list after selecting something
-              // NOTE: maybe remove this?
-              m_bIsOpened = false;
-            }
-          }
-        }
+        continue;
       }
+
+      FGUI::AREA arEntryRegion = {GetAbsolutePosition().m_iX, iRowY, m_dmSize.m_iWidth, m_iEntrySpacing};
+
+      if (!FGUI::INPUT.IsCursorInArea(arEntryRegion))
+      {
+        continue;
+      }
+
+      m_prgpEntries.second[static_cast<std::size_t>(i)] = !m_prgpEntries.second[static_cast<std::size_t>(i)];
+
+      if (m_prgpEntries.second[static_cast<std::size_t>(i)])
+      {
+        m_bIsOpened = false;
+      }
+
+      break;
     }
   }
 
@@ -244,10 +340,9 @@ namespace FGUI
 
       FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
 
-      FGUI::RENDER.Outline(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom, {180, 95, 95});
-      FGUI::RENDER.Rectangle((arTooltipRegion.m_iLeft + 1), (arTooltipRegion.m_iTop + 1), (arTooltipRegion.m_iRight - 2), (arTooltipRegion.m_iBottom - 2), {225, 90, 75});
+      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
       FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, {245, 245, 245}, m_strTooltip);
+                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
     }
   }
 

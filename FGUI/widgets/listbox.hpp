@@ -13,6 +13,7 @@
 
 // library includes
 #include "widgets.hpp"
+#include "../internal/scroll.hpp"
 
 namespace FGUI
 {
@@ -65,7 +66,9 @@ namespace FGUI
     std::size_t m_ullSelectedEntry;
     int m_iEntrySpacing;
     bool m_bIsDraggingThumb;
+    int m_iThumbGrab;
     int m_iScrollThumbPosition;
+    CEaseScroll m_scroll;
     std::pair<std::vector<std::string>, std::vector<int>> m_prgpEntries;
     std::function<void()> m_fnctCallback;
   };

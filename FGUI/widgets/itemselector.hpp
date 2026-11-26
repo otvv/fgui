@@ -10,6 +10,7 @@
 
 // library includes
 #include "widgets.hpp"
+#include "../internal/scroll.hpp"
 
 namespace FGUI
 {
@@ -61,6 +62,7 @@ namespace FGUI
     FGUI::RANGE m_rngBoundaries;
     std::size_t m_ullSelectedEntry;
     std::pair<std::vector<std::string>, std::vector<int>> m_prgpEntries;
+    CEaseScroll m_scroll;
   };
 } // namespace FGUI
 

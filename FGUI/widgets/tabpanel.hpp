@@ -10,6 +10,7 @@
 
 // library includes
 #include "widgets.hpp"
+#include "../internal/scroll.hpp"
 
 namespace FGUI
 {
@@ -30,6 +31,9 @@ namespace FGUI
     // @brief: set a default selected tab
     // @args: std::size_t index = tab to select
     void SetIndex(std::size_t index);
+
+    // @brief: select the tab whose title matches. Returns false when no tab has that title.
+    bool Select(const std::string& title);
 
     // @brief: returns the current selected tab of the panel
     std::size_t GetIndex();
@@ -63,7 +67,11 @@ namespace FGUI
     void Tooltip() override;
 
   private:
+    FGUI::AREA TabBounds(std::size_t index);
+
     int m_iEntrySpacing;
+    CEaseScroll m_scroll;
+    CHoldRepeat m_hold;
     std::size_t m_ullSelectedEntry;
     std::vector<std::string> m_prgpTabButtons;
     int m_nStyle;

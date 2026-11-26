@@ -14,6 +14,17 @@
 
 namespace FGUI
 {
+  CWidgets::CWidgets()
+  {
+    m_nFlags = 0;
+    m_nType = 0;
+    m_iPage = -1;
+    m_pParentWidget = nullptr;
+    m_pMediumWidget = nullptr;
+    m_anyFont = 0;
+    m_dmSize = {0, 0};
+    m_ptPosition = {0, 0};
+  }
 
   void CWidgets::SetPosition(unsigned int x, unsigned int y)
   {
@@ -35,13 +46,15 @@ namespace FGUI
       return m_ptPosition;
     }
 
-    ptMutablePosition = {(m_ptPosition.m_iX + m_pParentWidget->GetAbsolutePosition().m_iX),
-                         (m_ptPosition.m_iY + m_pParentWidget->GetAbsolutePosition().m_iY)};
+    const FGUI::POINT ptParent = m_pParentWidget->GetAbsolutePosition();
+    ptMutablePosition = {m_ptPosition.m_iX + ptParent.m_iX, m_ptPosition.m_iY + ptParent.m_iY};
 
     // scrollbar movement
-    if (m_pParentWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER) && std::reinterpret_pointer_cast<FGUI::CContainer>(m_pParentWidget)->GetScrollBarState())
+    if (m_pParentWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
     {
-      ptMutablePosition.m_iY -= std::reinterpret_pointer_cast<FGUI::CContainer>(m_pParentWidget)->GetScrollOffset();
+      const auto pContainer = std::static_pointer_cast<FGUI::CContainer>(m_pParentWidget);
+      ptMutablePosition.m_iX -= pContainer->GetScrollOffsetX();
+      ptMutablePosition.m_iY -= pContainer->GetScrollOffset();
     }
 
     if (m_pParentWidget == GetWindowContainer())
@@ -201,6 +214,22 @@ namespace FGUI
   std::shared_ptr<FGUI::CWidgets> CWidgets::GetParentWidget()
   {
     return m_pParentWidget;
+  }
+
+  FGUI::AREA CWidgets::InteractiveArea()
+  {
+    const FGUI::POINT ptPosition = GetAbsolutePosition();
+    return {ptPosition.m_iX, ptPosition.m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+  }
+
+  std::shared_ptr<FGUI::CContainer> CWidgets::GetParentContainer()
+  {
+    if (!m_pParentWidget || m_pParentWidget->GetType() != static_cast<int>(WIDGET_TYPE::CONTAINER))
+    {
+      return nullptr;
+    }
+
+    return std::static_pointer_cast<FGUI::CContainer>(m_pParentWidget);
   }
 
 } // namespace FGUI

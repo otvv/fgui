@@ -50,21 +50,35 @@ namespace FGUI
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
 
     FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
-    FGUI::DIMENSION dmValueTextSize = FGUI::RENDER.GetTextSize(m_anyFont, std::to_string(static_cast<int>(m_flValue)) + " " + m_strPrefix);
+    const std::string strValueMeasure = std::to_string(static_cast<int>(m_flValue)) + (m_strPrefix.length() > 0 ? " " + m_strPrefix : "");
+    FGUI::DIMENSION dmValueTextSize = FGUI::RENDER.GetTextSize(m_anyFont, strValueMeasure);
 
     // slider position ratio
-    float flRatio = (m_flValue - m_rngBoundaries.m_flMin) / (m_rngBoundaries.m_flMax - m_rngBoundaries.m_flMin);
+    const float flSpan = m_rngBoundaries.m_flMax - m_rngBoundaries.m_flMin;
+    float flRatio = flSpan != 0.f ? (m_flValue - m_rngBoundaries.m_flMin) / flSpan : 0.f;
     float flLocation = (flRatio * m_dmSize.m_iWidth);
 
-    // slider body
-    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, {20, 50, 70});
+    // slider body, same field fill and outline as the other controls
+    const int iTrackY = arWidgetRegion.m_iTop - 2;
+    FGUI::STYLE.DropShadow(arWidgetRegion.m_iLeft, iTrackY, arWidgetRegion.m_iRight, 6, 3, 4);
+    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft, iTrackY, arWidgetRegion.m_iRight, 6, 3, FGUI::STYLE.Border());
+    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft + 1, iTrackY + 1, arWidgetRegion.m_iRight - 2, 4, 2, FGUI::STYLE.Field(), false, true);
+    if (flLocation > 2.f)
+    {
+      FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft + 1, iTrackY + 1, static_cast<int>(flLocation) - 2, 4, 2, FGUI::STYLE.Accent(), false, true);
+    }
 
     // slider thumb
-    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + flLocation), (arWidgetRegion.m_iTop - 2), m_dmSliderThumbSize.m_iWidth, m_dmSliderThumbSize.m_iHeight, {180, 25, 25});
+    FGUI::STYLE.DropShadow((arWidgetRegion.m_iLeft + static_cast<int>(flLocation)) - 2, arWidgetRegion.m_iTop - 3, 10, 10, 5, 4);
+    FGUI::RENDER.RoundedRectangle((arWidgetRegion.m_iLeft + flLocation) - 2, (arWidgetRegion.m_iTop - 3), 10, 10, 5, FGUI::STYLE.Text(), false, true);
 
     // slider label & value
-    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, {35, 35, 35}, m_strTitle);
-    FGUI::RENDER.Text((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - dmValueTextSize.m_iWidth, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, {30, 30, 30}, std::to_string(static_cast<int>(m_flValue)) + (m_strPrefix.length() > 0 ? +" " + m_strPrefix : ""));
+    const std::string strValue = std::to_string(static_cast<int>(m_flValue)) + (m_strPrefix.length() > 0 ? " " + m_strPrefix : "");
+    const int iValueX = (arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - dmValueTextSize.m_iWidth;
+    const int iValueY = (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 7;
+    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, iValueY, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
+    FGUI::RENDER.RoundedRectangle(iValueX - 6, iValueY - 1, dmValueTextSize.m_iWidth + 12, dmValueTextSize.m_iHeight + 2, 4, FGUI::STYLE.Surface());
+    FGUI::RENDER.Text(iValueX, iValueY, m_anyFont, FGUI::STYLE.SoftAccent(), strValue);
 
     IGNORE_ARGS(status);
   }
@@ -95,7 +109,7 @@ namespace FGUI
         }
 
         // calculate slider ratio
-        flRatio = flXPosDelta / static_cast<float>(m_dmSize.m_iWidth);
+        flRatio = m_dmSize.m_iWidth > 0 ? flXPosDelta / static_cast<float>(m_dmSize.m_iWidth) : 0.f;
 
         // change slider value
         m_flValue = m_rngBoundaries.m_flMin + (m_rngBoundaries.m_flMax - m_rngBoundaries.m_flMin) * flRatio;
@@ -107,9 +121,12 @@ namespace FGUI
     }
 
     // stop slider if another widget is being focused
-    if (std::reinterpret_pointer_cast<FGUI::CContainer>(GetParentWidget())->GetFocusedWidget())
+    if (const auto pContainer = GetParentContainer())
     {
-      m_bIsDragging = false;
+      if (pContainer->GetFocusedWidget())
+      {
+        m_bIsDragging = false;
+      }
     }
   }
 
@@ -148,10 +165,9 @@ namespace FGUI
 
       FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
 
-      FGUI::RENDER.Outline(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom, {180, 95, 95});
-      FGUI::RENDER.Rectangle((arTooltipRegion.m_iLeft + 1), (arTooltipRegion.m_iTop + 1), (arTooltipRegion.m_iRight - 2), (arTooltipRegion.m_iBottom - 2), {225, 90, 75});
+      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
       FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, {245, 245, 245}, m_strTooltip);
+                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
     }
   }
 

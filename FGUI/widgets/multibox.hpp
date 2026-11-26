@@ -12,6 +12,7 @@
 
 // library includes
 #include "widgets.hpp"
+#include "../internal/scroll.hpp"
 
 namespace FGUI
 {
@@ -64,6 +65,8 @@ namespace FGUI
     bool m_bIsOpened;
     int m_iEntrySpacing;
     int m_iCustomHeight;
+    CEaseScroll m_scroll;
+    CHoldRepeat m_hold;
     std::pair<std::vector<std::string>, std::vector<bool>> m_prgpEntries;
   };
 
