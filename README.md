@@ -32,30 +32,32 @@ You can use FGUI without the game source. Externally, it is an overlay: Initiali
 
 FGUI presents its own swap chain inside EndFrame. The hooked Present runs that frame, then calls the game's Present. Do not pass the game window to Initialize. That window is already presenting.
 
-	#define FGUI_IMPLEMENTATION
-	#include "FGUI/FGUI.hpp"
+```cpp
+#define FGUI_IMPLEMENTATION
+#include "FGUI/FGUI.hpp"
 
-	LRESULT CALLBACK HookedWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+LRESULT CALLBACK HookedWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+	if (message == WM_MOUSEWHEEL)
+		FGUI::INPUT.AddWheel(GET_WHEEL_DELTA_WPARAM(wparam));
+
+	return CallWindowProcW(originalWndProc, window, message, wparam, lparam);
+}
+
+HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain *swap, UINT sync, UINT flags)
+{
+	if (!ready)
 	{
-		if (message == WM_MOUSEWHEEL)
-			FGUI::INPUT.AddWheel(GET_WHEEL_DELTA_WPARAM(wparam));
-
-		return CallWindowProcW(originalWndProc, window, message, wparam, lparam);
+		FGUI::RENDER.Initialize(960, 640, L"FGUI");
+		ready = true;
 	}
 
-	HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain *swap, UINT sync, UINT flags)
-	{
-		if (!ready)
-		{
-			FGUI::RENDER.Initialize(960, 640, L"FGUI");
-			ready = true;
-		}
-
-		FGUI::RENDER.BeginFrame();
-		menu->Render();
-		FGUI::RENDER.EndFrame();
-		return originalPresent(swap, sync, flags);
-	}
+	FGUI::RENDER.BeginFrame();
+	menu->Render();
+	FGUI::RENDER.EndFrame();
+	return originalPresent(swap, sync, flags);
+}
+```
 
 Define FGUI_IMPLEMENTATION in one source file. Link the fgui target. Call the original Present and the original window procedure after FGUI has handled the message.
 
