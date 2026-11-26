@@ -11,12 +11,15 @@
 
 A multiplatform object-oriented gui framework written in **C++**. This framework is mainly aimed towards game hacking, but you can use it for anything.
 
-	* Easy to use and to customize.
-	* Draws with a built-in Direct3D 12 renderer and Win32 input.
-	* Glass shading, backdrop blur, and a hover shimmer.
+	* Built-in Direct3D 12 renderer.
+	* Built-in Win32 input. (Mouse, mouse wheel, and virtual keys.)
+	* Backdrop blur on the window and on group boxes.
 	* The accent color can be changed at runtime.
-	* Lists, dropdowns, group boxes, tabs, and the window can scroll.
-	* Link labels can open the default browser or jump to a tab.
+	* ListBox scrolls with the mouse wheel and shows a thumb when the entries overflow.
+	* ComboBox and MultiBox dropdowns scroll with the mouse wheel once the list passes the row limit. (No scrollbar. A fade and an arrow mark the remaining entries.)
+	* Group boxes and the window scroll vertically and horizontally when the content overflows.
+	* Tab panels scroll along their layout when the tabs do not fit the parent.
+	* Link labels can open the default browser or jump to a tab. (See HREF.)
 	* It comes with a built-in config system. (The library is using json (https://github.com/nlohmann/json) as a file parser.)
 
 You can visit the [wiki (currently under construction)](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
