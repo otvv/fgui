@@ -13,14 +13,15 @@ A multiplatform object-oriented gui framework written in **C++**. This framework
 
 	* Easy to use and to customize.
 	* Draws with a built-in Direct3D 12 renderer and Win32 input.
+	* Glass shading, backdrop blur, and a hover shimmer.
+	* The accent color can be changed at runtime.
+	* Lists, dropdowns, group boxes, tabs, and the window can scroll.
+	* Link labels can open the default browser or jump to a tab.
 	* It comes with a built-in config system. (The library is using json (https://github.com/nlohmann/json) as a file parser.)
 
 You can visit the [wiki (currently under construction)](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
 
-![img1](resources/repo/fgui_default_layout_1.png)
-![img2](resources/repo/fgui_default_layout_2.png)
-
-In this [link](https://github.com/otvv/fgui/tree/master/resources) you can see more examples of what you can do with FGUI.
+![img1](resources/repo/fgui_default_layout.png)
 
 If you find bugs or glitches feel free to visit the issues tab or report it on the Discord server. 
 If you want to contribute, you can always make a pull request.
