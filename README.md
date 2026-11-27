@@ -12,7 +12,6 @@
 A object-oriented gui framework written in **C++**. This framework is mainly aimed towards game hacking, but you can use it for anything you feel suited.
 
 	* Built-in Direct3D 12 renderer and Win32 input.
-	* Built-in Win32 input. (Mouse, mouse wheel, and virtual keys.)
 	* Experimental backdrop blur support for both window Container and GroupBoxes .
 	* Advanced scrolling support. (Containers, GroupBoxes, ComboBoxes, MultiBoxes, ListBoxes and TabPanels).
 	* Added more functionality to labels and buttons such as the ability to navigate to parts of the menu with another widget. (See HREF.)
