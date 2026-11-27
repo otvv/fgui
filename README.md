@@ -9,19 +9,22 @@
 
 ***
 
-A multiplatform object-oriented gui framework written in **C++**. This framework is mainly aimed towards game hacking, but you can use it for anything.
+A object-oriented gui framework written in **C++**. This framework is mainly aimed towards game hacking, but you can use it for anything you feel suited.
 
-	* Built-in Direct3D 12 renderer.
+	* Built-in Direct3D 12 renderer and Win32 input.
 	* Built-in Win32 input. (Mouse, mouse wheel, and virtual keys.)
-	* Backdrop blur on the window and on group boxes.
-	* Advanced scrolling when items and widgets overflow on group boxes, dropdowns, and windows.
-	* Link labels can open the default browser or jump to a tab. (See HREF.)
+	* Experimental backdrop blur support for both window Container and GroupBoxes .
+	* Advanced scrolling support. (Containers, GroupBoxes, ComboBoxes, MultiBoxes, ListBoxes and TabPanels).
+	* Added more functionality to labels and buttons such as the ability to navigate to parts of the menu with another widget. (See HREF.)
+	(Search functionality will be added in the future.)
 	* It comes with a built-in config system. (The library is using json (https://github.com/nlohmann/json) as a file parser.)
-	* CMake support. (C++17. It builds the static library and the preview window.)
+	* CMake support. (C++17. It builds the static library and the demo window.)
 
-You can visit the [wiki (currently under construction)](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
+You can visit the [wiki (not ready yet)](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
 
-To compile it, open a terminal in the repository folder and run:
+![img1](resources/repo/fgui_default_layout.png)
+
+To compile it, open a terminal in the repository folder and run: (the content bellow will be moved to the wiki at a later time)
 
 	cmake -S . -B build
 	cmake --build build --config Release
@@ -61,7 +64,7 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain *swap, UINT sync, UINT fl
 
 Define FGUI_IMPLEMENTATION in one source file. Link the fgui target. Call the original Present and the original window procedure after FGUI has handled the message.
 
-![img1](resources/repo/fgui_default_layout.png)
+***
 
 If you find bugs or glitches feel free to visit the issues tab or report it on the Discord server. 
 If you want to contribute, you can always make a pull request.
