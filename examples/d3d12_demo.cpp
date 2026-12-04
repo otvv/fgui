@@ -1,7 +1,75 @@
-#define FGUI_IMPLEMENTATION
+﻿#define FGUI_IMPLEMENTATION
 #include "FGUI/FGUI.hpp"
 
+#include <algorithm>
 #include <memory>
+
+namespace
+{
+  void PaintMovingSquare(HWND window, HDC dc)
+  {
+    RECT client = {};
+    ::GetClientRect(window, &client);
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width <= 0 || height <= 0)
+    {
+      return;
+    }
+
+    HBRUSH background = ::CreateSolidBrush(RGB(28, 46, 58));
+    ::FillRect(dc, &client, background);
+    ::DeleteObject(background);
+
+    const int size = 150;
+    const int travel = std::max(1, width - size);
+    const int phase = static_cast<int>((::GetTickCount64() / 6) % static_cast<unsigned long long>(travel * 2));
+    const int x = phase <= travel ? phase : (travel * 2) - phase;
+    const int y = (height - size) / 2;
+    RECT square = {x, y, x + size, y + size};
+    HBRUSH mark = ::CreateSolidBrush(RGB(255, 176, 32));
+    ::FillRect(dc, &square, mark);
+    ::DeleteObject(mark);
+  }
+
+  void PlaceBackdrop(HWND backdrop)
+  {
+    HWND menu = FGUI::RENDER.Window();
+    if (!menu || !backdrop)
+    {
+      return;
+    }
+
+    POINT origin = {0, 0};
+    ::ClientToScreen(menu, &origin);
+    RECT client = {};
+    ::GetClientRect(menu, &client);
+    ::SetWindowPos(backdrop, menu, origin.x, origin.y, client.right - client.left, client.bottom - client.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+
+  LRESULT CALLBACK BackdropProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+  {
+    if (message == WM_ERASEBKGND)
+    {
+      return 1;
+    }
+
+    if (message == WM_PAINT || message == WM_PRINTCLIENT)
+    {
+      PAINTSTRUCT paint = {};
+      HDC dc = message == WM_PRINTCLIENT ? reinterpret_cast<HDC>(wparam) : ::BeginPaint(window, &paint);
+      PaintMovingSquare(window, dc);
+      if (message == WM_PAINT)
+      {
+        ::EndPaint(window, &paint);
+      }
+      return 0;
+    }
+
+    return ::DefWindowProcW(window, message, wparam, lparam);
+  }
+}
+
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
@@ -84,13 +152,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
   ui.Widget(wideKey).Title("Hotkey").Font("Tahoma", 12, true).Position(500, 170).Size(220, 20).Key(0x2D).Style(FGUI::KEY_BINDER_STYLE::TOGGLE).Medium(tabs, 4).SpawnIn(group, false);
   ui.Widget(wideItem).Title("Side").Font("Tahoma", 12, true).Position(750, 170).Size(200, 20).Entry("Left").Entry("Right").Index(0).Medium(tabs, 4).SpawnIn(group, false);
 
+  WNDCLASSEXW backdropClass = {};
+  backdropClass.cbSize = sizeof(backdropClass);
+  backdropClass.lpfnWndProc = BackdropProc;
+  backdropClass.hInstance = ::GetModuleHandleW(nullptr);
+  backdropClass.lpszClassName = L"FGUI_BACKDROP";
+  ::RegisterClassExW(&backdropClass);
+  HWND backdrop = ::CreateWindowExW(WS_EX_TOOLWINDOW, backdropClass.lpszClassName, L"", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, nullptr, nullptr, backdropClass.hInstance, nullptr);
+
   while (FGUI::RENDER.PumpMessages())
   {
+    PlaceBackdrop(backdrop);
     FGUI::STYLE.SetAccent(color->GetColor());
     FGUI::RENDER.BeginFrame(FGUI::STYLE.Background());
     window->Render();
     FGUI::RENDER.EndFrame();
   }
+
+  ::DestroyWindow(backdrop);
 
   FGUI::RENDER.Shutdown();
   return 0;

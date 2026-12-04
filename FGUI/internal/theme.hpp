@@ -76,15 +76,27 @@ namespace FGUI
       }
 
       DropShadow(x, y, width, height, radius, 10);
-      RENDER.RoundedRectangle(x, y, width, height, radius, quiet ? WindowEdge() : Border());
 
       if (quiet)
       {
         COLOR tint = WindowSurface();
-        tint.m_ucAlpha = 168;
-        RENDER.BlurredRectangle(x + 1, y + 1, width - 2, height - 2, radius > 1 ? radius - 1 : 0, tint);
+        tint.m_ucAlpha = 128;
+        RENDER.BlurredRectangle(x, y, width, height, radius, tint);
+
+        const int iBorder = 1;
+        const auto edge = [&](int clipX, int clipY, int clipW, int clipH) {
+          RENDER.PushClip(clipX, clipY, clipW, clipH);
+          RENDER.RoundedRectangle(x, y, width, height, radius, WindowEdge());
+          RENDER.PopClip();
+        };
+        edge(x, y, width, iBorder);
+        edge(x, y + height - iBorder, width, iBorder);
+        edge(x, y, iBorder, height);
+        edge(x + width - iBorder, y, iBorder, height);
         return;
       }
+
+      RENDER.RoundedRectangle(x, y, width, height, radius, Border());
 
       RENDER.RoundedRectangle(x + 1, y + 1, width - 2, height - 2, radius - 1, Surface(), shimmer, true);
     }
@@ -196,11 +208,21 @@ namespace FGUI
       }
 
       DropShadow(x, y, width, height, 10, 10);
-      RENDER.RoundedRectangle(x, y, width, height, 10, WindowEdge());
 
       COLOR tint = Surface();
-      tint.m_ucAlpha = 132;
-      RENDER.BlurredRectangle(x + 1, y + 1, width - 2, height - 2, 9, tint);
+      tint.m_ucAlpha = 112;
+      RENDER.BlurredRectangle(x, y, width, height, 10, tint);
+
+      const int iBorder = 1;
+      const auto edge = [&](int clipX, int clipY, int clipW, int clipH) {
+        RENDER.PushClip(clipX, clipY, clipW, clipH);
+        RENDER.RoundedRectangle(x, y, width, height, 10, WindowEdge());
+        RENDER.PopClip();
+      };
+      edge(x, y, width, iBorder);
+      edge(x, y + height - iBorder, width, iBorder);
+      edge(x, y, iBorder, height);
+      edge(x + width - iBorder, y, iBorder, height);
     }
 
   private:

@@ -20,6 +20,7 @@
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3dcompiler.lib")
 #pragma comment(lib, "dwrite.lib")
+#pragma comment(lib, "gdi32.lib")
 
 using Microsoft::WRL::ComPtr;
 
@@ -32,6 +33,7 @@ namespace FGUI
     constexpr UINT kMaxVertices = 200000;
     constexpr int kMaxPages = 8;
     constexpr int kSceneSrv = kMaxPages + 1;
+    constexpr int kImageSrv = kMaxPages + 2;
 
     const char *kShader = R"(
 cbuffer Screen : register(b0)
@@ -82,6 +84,11 @@ VSOut VSMain(VSIn input)
 float4 PSMain(VSOut input) : SV_TARGET
 {
     float packed = input.effect.y;
+    if (packed > 4.5 && packed < 5.5)
+    {
+        float4 texel = g_texture.Sample(g_sampler, input.uv);
+        return float4(texel.rgb, texel.a * input.color.a);
+    }
     float corners = floor(packed / 10.0 + 0.5);
     float mode = packed - corners * 10.0;
 
@@ -335,6 +342,11 @@ float4 PSMain(VSOut input) : SV_TARGET
     ComPtr<ID3D12Fence> fence;
     HANDLE fenceEvent = nullptr;
     ComPtr<ID3D12Resource> white;
+    ComPtr<ID3D12Resource> image;
+    D3D12_RESOURCE_STATES imageState = D3D12_RESOURCE_STATE_COPY_DEST;
+    int imageWidth = 0;
+    int imageHeight = 0;
+    ULONGLONG backdropTick = 0;
     ComPtr<ID3D12Resource> scene;
     D3D12_RESOURCE_STATES sceneState = D3D12_RESOURCE_STATE_COPY_DEST;
 
@@ -349,6 +361,8 @@ float4 PSMain(VSOut input) : SV_TARGET
     bool CreateDevice(HWND target);
     bool CreatePipeline();
     bool CreateWhite();
+    bool SetImage(const std::uint8_t *rgba, int imageWidth, int imageHeight);
+    void SampleBackdrop();
     bool CreatePageTexture(AtlasPage &page);
     bool EnsureScene();
     void CaptureScene();
@@ -967,6 +981,161 @@ float4 PSMain(VSOut input) : SV_TARGET
     return true;
   }
 
+  bool CRenderer::Impl::SetImage(const std::uint8_t *rgba, int sourceWidth, int sourceHeight)
+  {
+    if (!device || !textureUpload || !rgba || sourceWidth <= 0 || sourceHeight <= 0)
+    {
+      return false;
+    }
+
+    const UINT64 bytes = static_cast<UINT64>(sourceWidth) * static_cast<UINT64>(sourceHeight) * 4ull;
+    if (bytes > 64ull * 1024ull * 1024ull)
+    {
+      return false;
+    }
+
+    const bool sameSize = image && imageWidth == sourceWidth && imageHeight == sourceHeight;
+    if (!sameSize)
+    {
+      image.Reset();
+
+      D3D12_HEAP_PROPERTIES heap = {};
+      heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+      D3D12_RESOURCE_DESC description = {};
+      description.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+      description.Width = static_cast<UINT64>(sourceWidth);
+      description.Height = static_cast<UINT>(sourceHeight);
+      description.DepthOrArraySize = 1;
+      description.MipLevels = 1;
+      description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+      description.SampleDesc.Count = 1;
+
+      if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &description, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&image))))
+      {
+        return false;
+      }
+
+      imageState = D3D12_RESOURCE_STATE_COPY_DEST;
+      imageWidth = sourceWidth;
+      imageHeight = sourceHeight;
+    }
+
+    uploadAllocator->Reset();
+    uploadCommands->Reset(uploadAllocator.Get(), nullptr);
+    if (imageState != D3D12_RESOURCE_STATE_COPY_DEST)
+    {
+      Transition(uploadCommands.Get(), image.Get(), imageState, D3D12_RESOURCE_STATE_COPY_DEST);
+    }
+
+    CopyTexture(uploadCommands.Get(), image.Get(), rgba, 0);
+    Transition(uploadCommands.Get(), image.Get(), imageState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    uploadCommands->Close();
+    ID3D12CommandList *lists[] = {uploadCommands.Get()};
+    queue->ExecuteCommandLists(1, lists);
+    WaitForGpu();
+
+    if (!sameSize)
+    {
+      D3D12_SHADER_RESOURCE_VIEW_DESC view = {};
+      view.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+      view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+      view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+      view.Texture2D.MipLevels = 1;
+
+      D3D12_CPU_DESCRIPTOR_HANDLE cpu = srvHeap->GetCPUDescriptorHandleForHeapStart();
+      cpu.ptr += static_cast<UINT64>(kImageSrv) * srvSize;
+      device->CreateShaderResourceView(image.Get(), &view, cpu);
+    }
+
+    return true;
+  }
+
+  void CRenderer::Impl::SampleBackdrop()
+  {
+    const ULONGLONG now = ::GetTickCount64();
+    if (backdropTick != 0 && now - backdropTick < 125)
+    {
+      return;
+    }
+
+    if (!window)
+    {
+      return;
+    }
+
+    HWND behind = ::GetWindow(window, GW_HWNDNEXT);
+    while (behind)
+    {
+      if (::IsWindowVisible(behind) && !::IsIconic(behind))
+      {
+        RECT bounds = {};
+        if (::GetWindowRect(behind, &bounds) && bounds.right - bounds.left > 32 && bounds.bottom - bounds.top > 32)
+        {
+          break;
+        }
+      }
+
+      behind = ::GetWindow(behind, GW_HWNDNEXT);
+    }
+
+    if (!behind)
+    {
+      return;
+    }
+
+    RECT client = {};
+    ::GetClientRect(behind, &client);
+    const int sourceWidth = client.right - client.left;
+    const int sourceHeight = client.bottom - client.top;
+    if (sourceWidth <= 0 || sourceHeight <= 0)
+    {
+      return;
+    }
+
+    HDC windowDC = ::GetDC(behind);
+    HDC memoryDC = ::CreateCompatibleDC(windowDC);
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = sourceWidth;
+    info.bmiHeader.biHeight = -sourceHeight;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+
+    void *bits = nullptr;
+    HBITMAP bitmap = ::CreateDIBSection(memoryDC, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HGDIOBJ previous = ::SelectObject(memoryDC, bitmap);
+    const BOOL painted = ::PrintWindow(behind, memoryDC, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
+    if (!painted)
+    {
+      ::BitBlt(memoryDC, 0, 0, sourceWidth, sourceHeight, windowDC, 0, 0, SRCCOPY);
+    }
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(sourceWidth) * sourceHeight * 4);
+    const auto *source = static_cast<const std::uint8_t *>(bits);
+    if (source)
+    {
+      for (int pixel = 0; pixel < sourceWidth * sourceHeight; ++pixel)
+      {
+        pixels[pixel * 4 + 0] = source[pixel * 4 + 2];
+        pixels[pixel * 4 + 1] = source[pixel * 4 + 1];
+        pixels[pixel * 4 + 2] = source[pixel * 4 + 0];
+        pixels[pixel * 4 + 3] = 255;
+      }
+
+      if (SetImage(pixels.data(), sourceWidth, sourceHeight))
+      {
+        backdropTick = now;
+      }
+    }
+
+    ::SelectObject(memoryDC, previous);
+    ::DeleteObject(bitmap);
+    ::DeleteDC(memoryDC);
+    ::ReleaseDC(behind, windowDC);
+  }
+
   bool CRenderer::Impl::EnsureScene()
   {
     if (scene)
@@ -1141,7 +1310,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     rtvSize = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 
     D3D12_DESCRIPTOR_HEAP_DESC srvDesc = {};
-    srvDesc.NumDescriptors = kMaxPages + 2;
+    srvDesc.NumDescriptors = kMaxPages + 3;
     srvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     srvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&srvHeap))))
@@ -1397,6 +1566,8 @@ float4 PSMain(VSOut input) : SV_TARGET
       return;
     }
 
+    m_impl->SampleBackdrop();
+
     const UINT frame = m_impl->frameIndex;
     m_impl->Wait(m_impl->fenceValues[frame]);
     m_impl->allocators[frame]->Reset();
@@ -1439,6 +1610,12 @@ float4 PSMain(VSOut input) : SV_TARGET
     m_impl->batch.clear();
     m_impl->clipDepth = 0;
     m_impl->inFrame = true;
+
+    if (m_impl->image)
+    {
+      m_impl->UseSrv(kImageSrv);
+      m_impl->Quad(0.f, 0.f, static_cast<float>(m_impl->width), static_cast<float>(m_impl->height), 0.f, 0.f, 1.f, 1.f, 0xFFFFFFFFu, 0.f, 5.f);
+    }
   }
 
   void CRenderer::EndFrame()

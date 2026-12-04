@@ -26,7 +26,7 @@ add_library(fgui STATIC
 target_include_directories(fgui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(WIN32)
-  target_link_libraries(fgui PUBLIC d3d12 dxgi d3dcompiler dwrite user32 shell32)
+  target_link_libraries(fgui PUBLIC d3d12 dxgi d3dcompiler dwrite user32 gdi32 shell32)
 endif()
 
 add_executable(fgui_demo WIN32 examples/d3d12_demo.cpp)
