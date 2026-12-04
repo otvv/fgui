@@ -23,6 +23,8 @@ namespace FGUI
     m_prgpEntries = {};
     m_fnctCallback = nullptr;
     m_strTooltip = "";
+    SetAnimationSupport(ANIMATION::FADE | ANIMATION::SCROLL);
+    SetAnimationType(ANIMATION::FADE | ANIMATION::SCROLL);
     m_nType = static_cast<int>(WIDGET_TYPE::COMBOBOX);
     m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::CLICKABLE) | static_cast<int>(WIDGET_FLAG::FOCUSABLE) | static_cast<int>(WIDGET_FLAG::SAVABLE);
   }
@@ -102,7 +104,7 @@ namespace FGUI
       const int iCount = static_cast<int>(m_prgpEntries.first.size());
       const int iVisible = iCount > kMaxRows ? kMaxRows : iCount;
       const float flMaxScroll = static_cast<float>(std::max(0, iCount - iVisible) * m_iEntrySpacing);
-      const float flOffset = m_scroll.Offset();
+      const float flOffset = m_pScroll.Offset();
       const int iPanelTop = arWidgetRegion.m_iTop + 21;
       const int iPanelHeight = iVisible * m_iEntrySpacing;
 
@@ -142,8 +144,8 @@ namespace FGUI
 
       FGUI::RENDER.PopClip();
 
-      const float flTopFade = flMaxScroll > 0.f ? std::min(m_scroll.Target() / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
-      const float flBottomFade = flMaxScroll > 0.f ? std::min((flMaxScroll - m_scroll.Target()) / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+      const float flTopFade = m_pFadeTop.Value();
+      const float flBottomFade = m_pFadeBottom.Value();
       FGUI::STYLE.ScrollCue(arWidgetRegion.m_iLeft, iPanelTop, arWidgetRegion.m_iRight, kCue, false, false, flTopFade);
       FGUI::STYLE.ScrollCue(arWidgetRegion.m_iLeft, iPanelTop + iPanelHeight - kCue, arWidgetRegion.m_iRight, kCue, true, false, flBottomFade);
     }
@@ -180,11 +182,11 @@ namespace FGUI
 
         if (iWheel != 0)
         {
-          m_scroll.Nudge(static_cast<float>(-iWheel * m_iEntrySpacing), flMaxScroll);
+          m_pScroll.Nudge(static_cast<float>(-iWheel * m_iEntrySpacing), flMaxScroll);
         }
 
-        const bool bShowTop = m_scroll.Target() > 1.f;
-        const bool bShowBottom = m_scroll.Target() < flMaxScroll - 1.f;
+        const bool bShowTop = m_pScroll.Target() > 1.f;
+        const bool bShowBottom = m_pScroll.Target() < flMaxScroll - 1.f;
         FGUI::AREA arTop = {arPanel.m_iLeft, arPanel.m_iTop, arPanel.m_iRight, kCue};
         FGUI::AREA arBottom = {arPanel.m_iLeft, arPanel.m_iTop + arPanel.m_iBottom - kCue, arPanel.m_iRight, kCue};
         const bool bOnTop = bShowTop && FGUI::INPUT.IsCursorInArea(arTop);
@@ -192,11 +194,16 @@ namespace FGUI
 
         if (bOnTop || bOnBottom)
         {
-          const int iSteps = m_hold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+          if (const auto pContainer = GetParentContainer())
+          {
+            pContainer->SetCursor(CURSOR_STYLE::HAND);
+          }
+
+          const int iSteps = m_pHold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
 
           if (iSteps != 0)
           {
-            m_scroll.Nudge(static_cast<float>((bOnBottom ? iSteps : -iSteps) * m_iEntrySpacing), flMaxScroll);
+            m_pScroll.Nudge(static_cast<float>((bOnBottom ? iSteps : -iSteps) * m_iEntrySpacing), flMaxScroll);
           }
         }
       }
@@ -204,10 +211,16 @@ namespace FGUI
     else
     {
       m_dmSize.m_iHeight = m_iCustomHeight;
-      m_scroll.Snap(0.f, 0.f);
+      m_pScroll.Snap(0.f, 0.f);
     }
 
-    m_scroll.Update();
+    m_pScroll.Update(UsesAnimation(ANIMATION::SCROLL));
+
+    const float flTop = m_bIsOpened && flMaxScroll > 0.f ? std::min(m_pScroll.Offset() / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+    const float flBottom = m_bIsOpened && flMaxScroll > 0.f ? std::min((flMaxScroll - m_pScroll.Offset()) / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+    const bool bFade = UsesAnimation(ANIMATION::FADE);
+    m_pFadeTop.Toward(flTop, bFade);
+    m_pFadeBottom.Toward(flBottom, bFade);
 
     if (const auto pContainer = GetParentContainer())
     {
@@ -238,12 +251,12 @@ namespace FGUI
     const int iVisible = iCount > kMaxRows ? kMaxRows : iCount;
     const int iPanelTop = GetAbsolutePosition().m_iY + 21;
     const int iPanelHeight = iVisible * m_iEntrySpacing;
-    const float flOffset = m_scroll.Offset();
+    const float flOffset = m_pScroll.Offset();
     const float flMaxScroll = static_cast<float>(std::max(0, iCount - iVisible) * m_iEntrySpacing);
     FGUI::AREA arTop = {GetAbsolutePosition().m_iX, iPanelTop, m_dmSize.m_iWidth, kCue};
     FGUI::AREA arBottom = {GetAbsolutePosition().m_iX, iPanelTop + iPanelHeight - kCue, m_dmSize.m_iWidth, kCue};
 
-    if ((m_scroll.Target() > 1.f && FGUI::INPUT.IsCursorInArea(arTop)) || (m_scroll.Target() < flMaxScroll - 1.f && FGUI::INPUT.IsCursorInArea(arBottom)))
+    if ((m_pScroll.Target() > 1.f && FGUI::INPUT.IsCursorInArea(arTop)) || (m_pScroll.Target() < flMaxScroll - 1.f && FGUI::INPUT.IsCursorInArea(arBottom)))
     {
       return;
     }

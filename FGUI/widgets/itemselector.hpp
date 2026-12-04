@@ -62,7 +62,7 @@ namespace FGUI
     FGUI::RANGE m_rngBoundaries;
     std::size_t m_ullSelectedEntry;
     std::pair<std::vector<std::string>, std::vector<int>> m_prgpEntries;
-    CEaseScroll m_scroll;
+    CEaseScroll m_pScroll;
   };
 } // namespace FGUI
 

@@ -31,6 +31,25 @@ namespace FGUI
   class CBuilder
   {
   public:
+    // @brief: choose the animations for the current widget, and the shared timing
+    // @args: FGUI::ANIMATION type = fade, scroll, slide, any of them with |, or none
+    // int milliseconds = how long animations take. 180 by default
+    // bool enabled = false jumps straight to the target. true by default
+    CBuilder &Animation(FGUI::ANIMATION type, int milliseconds = 180, bool enabled = true)
+    {
+      FGUI::CWidgets::SetAnimationSpeed(milliseconds);
+      FGUI::CWidgets::SetAnimationEase(enabled);
+
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
+
+      m_pTemporaryWidget->SetAnimationType(type);
+
+      return *this;
+    };
+
     // @brief: add a new widget to the queue (to be spawned by the builder pattern)
     // @args: std::shared_ptr<FGUI::CWidgets> widget = widget that will be spawned
     // @note: THE WIDGET NEEDS TO BE INITIALIZED FIRST!
@@ -54,7 +73,28 @@ namespace FGUI
       return *this;
     };
 
-    // @brief: set widget default position
+    // @brief: place following children vertically or horizontally. On a normal widget, this is that widget's own flow
+    // @args: FGUI::LAYOUT_FLOW flow = vertical is the default. Horizontal wraps and resizes
+    CBuilder &Flow(FGUI::LAYOUT_FLOW flow)
+    {
+      if (!m_pTemporaryWidget)
+      {
+        return *this;
+      }
+
+      if (m_pTemporaryWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
+      {
+        std::reinterpret_pointer_cast<FGUI::CContainer>(m_pTemporaryWidget)->SetChildFlow(flow);
+      }
+      else
+      {
+        m_pTemporaryWidget->SetFlow(flow);
+      }
+
+      return *this;
+    };
+
+    // @brief: set widget default position. A widget with a position is left out of auto placement
     // @args: unsigned int x = left position (in pixels), unsigned y = top position (in pixels)
     CBuilder &Position(unsigned int x, unsigned int y)
     {

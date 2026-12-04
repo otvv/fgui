@@ -12,8 +12,9 @@
 A object-oriented gui framework written in **C++**. This framework is mainly aimed towards game hacking, but you can use it for anything you feel suited.
 
 	* Built-in Direct3D 12 renderer and Win32 input.
-	* Experimental backdrop blur support for both window Container and GroupBoxes .
+	* Experimental backdrop blur support for both window Container and GroupBoxes. (BeginFrame screenshots the frame behind FGUI and uses that image.)
 	* Advanced scrolling support. (Containers, GroupBoxes, ComboBoxes, MultiBoxes, ListBoxes and TabPanels).
+	* Auto placement. Widgets stack vertically. Position() keeps a manual spot. Group boxes tile across the window and resize, wrapping onto the next row, so four of them form a square. Flow(HORIZONTAL) uses that same wrap on any widget.
 	* Added more functionality to labels and buttons such as the ability to navigate to parts of the menu with another widget. (See HREF.)
 	(Search functionality will be added in the future.)
 	* It comes with a built-in config system. (The library is using json (https://github.com/nlohmann/json) as a file parser.)
@@ -28,9 +29,30 @@ To compile it, open a terminal in the repository folder and run: (the content be
 	cmake -S . -B build
 	cmake --build build --config Release
 
-This builds two targets. fgui is the static library. fgui_demo is the preview window, the same menu from the screenshot below. The preview executable is build/fgui_demo.exe. (Visual Studio puts it in build/Release/fgui_demo.exe.) You need a Windows compiler and the Windows SDK, since the renderer is Direct3D 12 and the input is Win32.
+This builds two targets. fgui is the static library. fgui_demo is the preview window, the same menu from the screenshot above. The preview executable is build/fgui_demo.exe. (Visual Studio puts it in build/Release/fgui_demo.exe.) You need a Windows compiler and the Windows SDK, since the renderer is Direct3D 12 and the input is Win32.
 
-You can use FGUI without the game source. Externally, it is an overlay: Initialize(width, height, title) creates FGUI's own window, and you place that window over the game. The preview in examples/d3d12_demo.cpp is that window. Internally, your module runs inside the game and a hook drives both input and drawing. Hook IDXGISwapChain::Present and the game's window procedure. Present is the render call. The window procedure is the input call. Mouse buttons and keys still come from GetAsyncKeyState inside PullInput. The wheel does not, so the hooked procedure forwards it.
+A menu is a window container, a few group boxes, and the widgets inside them. Leave Position() off and FGUI places the widget. Children stack down the group. Group boxes tile across the window and wrap onto the next row. A button with no Size() grows to the width of its row. Animation() is optional. A widget already fades, scrolls, or slides from its constructor.
+
+```cpp
+auto window = std::make_shared<FGUI::CContainer>();
+auto general = std::make_shared<FGUI::CContainer>();
+auto enabled = std::make_shared<FGUI::CCheckBox>();
+auto amount = std::make_shared<FGUI::CSlider>();
+auto apply = std::make_shared<FGUI::CButton>();
+
+FGUI::CBuilder ui;
+ui.Widget(window).Title("Menu").Font("Tahoma", 12).Size(420, 280).Position(40, 40).Key(0x2D).State(true);
+ui.Widget(general).Title("General").Font("Tahoma", 12, true).SpawnIn(window, false);
+ui.Widget(enabled).Title("Enabled").Font("Tahoma", 12).State(true).SpawnIn(general, false);
+ui.Widget(amount).Title("Amount").Font("Tahoma", 12).Range(0.f, 100.f).Value(35.f).SpawnIn(general, false);
+ui.Widget(apply).Title("Apply").Font("Tahoma", 12, true).SpawnIn(general, false);
+```
+
+You can use FGUI without the game source. Externally, it is an overlay: Initialize(width, height, title) creates FGUI's own window, and you place that window over the game. Internally, your module runs inside the game and a hook drives both input and drawing. Hook IDXGISwapChain::Present and the game's window procedure. Present is the render call. The window procedure is the input call. Mouse buttons and keys still come from GetAsyncKeyState inside PullInput. The wheel does not, so the hooked procedure forwards it.
+
+The backdrop blur screenshots the frame behind FGUI. BeginFrame takes that shot several times a second, keeps it in memory, and draws it under the widgets. The window and the group boxes blur that image. You do not pass a picture, and you do not hook Present for the blur. An external overlay and an internal module both do this, because both draw FGUI's own window over the game. Use a borderless game. Exclusive fullscreen does not capture, so the blur stays empty there. The shot is of the window under FGUI, not of the game's swap chain. A borderless Direct3D or Vulkan game can still come back black when Windows cannot print its frame.
+
+The moving square in examples/d3d12_demo.cpp is only there so the preview has something behind the menu. It is not part of the library. On a game, the captured frame is the game.
 
 FGUI presents its own swap chain inside EndFrame. The hooked Present runs that frame, then calls the game's Present. Do not pass the game window to Initialize. That window is already presenting.
 

@@ -228,6 +228,13 @@ namespace FGUI
     TEXTBOX
   };
 
+  // How a widget is placed after the previous one. Vertical is the default.
+  // Group boxes use horizontal, then wrap and resize when they run out of room.
+  using LAYOUT_FLOW = enum struct ESLayoutFlow_t : int {
+    VERTICAL = 0,
+    HORIZONTAL
+  };
+
   using WIDGET_FLAG = enum struct ESWidgetFlag_t : int {
     DRAW_FIRST = 0x1,
     DRAWABLE = 0x2,

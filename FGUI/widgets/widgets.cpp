@@ -19,6 +19,15 @@ namespace FGUI
     m_nFlags = 0;
     m_nType = 0;
     m_iPage = -1;
+    m_iSpawnOrder = 0;
+    m_bManualPosition = false;
+    m_bManualSize = false;
+    m_bFlowSet = false;
+    m_bHasPreferred = false;
+    m_nAnimationSupport = static_cast<int>(ANIMATION::NONE);
+    m_nAnimation = static_cast<int>(ANIMATION::NONE);
+    m_eFlow = LAYOUT_FLOW::VERTICAL;
+    m_dmPreferred = {0, 0};
     m_pParentWidget = nullptr;
     m_pMediumWidget = nullptr;
     m_anyFont = 0;
@@ -26,10 +35,102 @@ namespace FGUI
     m_ptPosition = {0, 0};
   }
 
+  void CWidgets::SetAnimationType(FGUI::ANIMATION type)
+  {
+    m_nAnimation = static_cast<int>(type);
+  }
+
+  void CWidgets::SetAnimationSpeed(int milliseconds)
+  {
+    ANIM.SetSpeed(milliseconds);
+  }
+
+  void CWidgets::SetAnimationEase(bool enabled)
+  {
+    ANIM.SetEase(enabled);
+  }
+
+  bool CWidgets::UsesAnimation(FGUI::ANIMATION type)
+  {
+    if (!(m_nAnimationSupport & static_cast<int>(type)))
+    {
+      return false;
+    }
+
+    const bool bGroup = m_nType == static_cast<int>(WIDGET_TYPE::CONTAINER) && m_pParentWidget;
+
+    if (type == ANIMATION::FADE && bGroup)
+    {
+      return true;
+    }
+
+    if (m_nAnimation & static_cast<int>(type))
+    {
+      return true;
+    }
+
+    return false;
+  }
+
+  void CWidgets::SetAnimationSupport(FGUI::ANIMATION type)
+  {
+    m_nAnimationSupport = static_cast<int>(type);
+  }
+
   void CWidgets::SetPosition(unsigned int x, unsigned int y)
   {
     m_ptPosition.m_iX = x;
     m_ptPosition.m_iY = y;
+    m_bManualPosition = true;
+  }
+
+  bool CWidgets::IsManualPosition()
+  {
+    return m_bManualPosition;
+  }
+
+  void CWidgets::SetFlow(FGUI::LAYOUT_FLOW flow)
+  {
+    m_eFlow = flow;
+    m_bFlowSet = true;
+  }
+
+  FGUI::LAYOUT_FLOW CWidgets::GetFlow()
+  {
+    return m_eFlow;
+  }
+
+  bool CWidgets::HasFlow()
+  {
+    return m_bFlowSet;
+  }
+
+  void CWidgets::Place(int x, int y)
+  {
+    m_ptPosition.m_iX = x > 0 ? x : 0;
+    m_ptPosition.m_iY = y > 0 ? y : 0;
+  }
+
+  void CWidgets::Resize(unsigned int width, unsigned int height)
+  {
+    m_dmSize.m_iWidth = width;
+    m_dmSize.m_iHeight = height;
+  }
+
+  FGUI::DIMENSION CWidgets::PreferredSize()
+  {
+    if (!m_bHasPreferred)
+    {
+      if (m_dmSize.m_iWidth <= 0 && m_dmSize.m_iHeight <= 0)
+      {
+        return m_dmSize;
+      }
+
+      m_dmPreferred = m_dmSize;
+      m_bHasPreferred = true;
+    }
+
+    return m_dmPreferred;
   }
 
   FGUI::POINT CWidgets::GetPosition()
@@ -72,17 +173,24 @@ namespace FGUI
   {
     m_dmSize.m_iWidth = width;
     m_dmSize.m_iHeight = height;
+    m_dmPreferred = m_dmSize;
+    m_bHasPreferred = true;
+    m_bManualSize = true;
   }
 
   void CWidgets::SetSize(FGUI::DIMENSION size)
   {
-    m_dmSize.m_iWidth = size.m_iWidth;
-    m_dmSize.m_iHeight = size.m_iHeight;
+    SetSize(size.m_iWidth, size.m_iHeight);
   }
 
   FGUI::DIMENSION CWidgets::GetSize()
   {
     return m_dmSize;
+  }
+
+  bool CWidgets::HasSize()
+  {
+    return m_bManualSize;
   }
 
   void CWidgets::SetTitle(std::string title)

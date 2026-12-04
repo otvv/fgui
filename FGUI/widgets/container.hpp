@@ -83,6 +83,13 @@ namespace FGUI
     // bool padding = enable/disable padding
     void AddWidget(std::shared_ptr<FGUI::CWidgets> widget, bool padding);
 
+    // @brief: default orientation for children that do not set their own. Group boxes stay horizontal
+    // @args: FGUI::LAYOUT_FLOW flow = vertical stacks, horizontal wraps
+    void SetChildFlow(FGUI::LAYOUT_FLOW flow);
+
+    // @brief: place children that were not given a position
+    void Arrange();
+
     // @brief: sets the current Cursor style
     // @args: FGUI::CURSOR_STYLE cursor = cursor style
     void SetCursor(FGUI::CURSOR_STYLE cursor);
@@ -139,18 +146,36 @@ namespace FGUI
     bool CursorOnScrollCue();
     void ApplyHoverCursor(const std::shared_ptr<FGUI::CWidgets>& widget);
 
+    int ContentOrigin(bool horizontal);
+    int ContentSpan(bool horizontal);
+    int MotionStep(bool horizontal);
+    bool Slides();
+    FGUI::LAYOUT_FLOW FlowFor(const std::shared_ptr<FGUI::CWidgets> &widget);
+    float ThumbRange(bool horizontal);
+    void ScrollBarMetrics(bool horizontal, FGUI::AREA &area, int &thumb, int &travel);
+    bool WidgetInView(const std::shared_ptr<FGUI::CWidgets> &widget);
+    void DrawScrollBars();
+    void EaseCues();
+
     bool m_bIsOpened;
+    bool m_bArranging;
+    int m_iNextSpawn;
+    FGUI::LAYOUT_FLOW m_eChildFlow;
     std::string m_strConfigName;
     int m_nCursorStyle;
     bool m_bScrollBarState;
+    bool m_bDragScrollY;
+    bool m_bDragScrollX;
     unsigned int m_uiKey;
     std::shared_ptr<FGUI::CWidgets> m_pFocusedWidget;
     bool m_bIsFocusingOnWidget;
     int m_iWidgetScrollOffset;
     int m_iWidgetScrollOffsetX;
-    CEaseScroll m_scroll;
-    CEaseScroll m_scrollX;
-    CHoldRepeat m_hold;
+    int m_iScrollStep;
+    CEaseScroll m_pScroll;
+    CEaseScroll m_pScrollX;
+    CHoldRepeat m_pHold;
+    CFade m_pCueFade[4];
     std::vector<std::shared_ptr<FGUI::CWidgets>> m_prgpWidgets;
     std::function<void()> m_fnctCallback;
   };

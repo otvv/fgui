@@ -15,6 +15,8 @@ namespace FGUI
     m_ullSelectedEntry = 0;
     m_prgpEntries = {};
     m_strTooltip = "";
+    SetAnimationSupport(ANIMATION::SLIDE);
+    SetAnimationType(ANIMATION::SLIDE);
     m_nType = static_cast<int>(WIDGET_TYPE::ITEMSELECTOR);
     m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::CLICKABLE) | static_cast<int>(WIDGET_FLAG::SAVABLE);
   }
@@ -103,7 +105,7 @@ namespace FGUI
 
     const int iCount = static_cast<int>(m_prgpEntries.first.size());
     const int iSlot = arWidgetRegion.m_iRight;
-    const float flOffset = m_scroll.Offset();
+    const float flOffset = m_pScroll.Offset();
     const int iTextY = arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - (FGUI::RENDER.GetTextSize(m_anyFont, strSelectedEntry).m_iHeight / 2);
 
     FGUI::RENDER.PushClip(arWidgetRegion.m_iLeft + 4, arWidgetRegion.m_iTop + 1, arWidgetRegion.m_iRight - 8, arWidgetRegion.m_iBottom - 2);
@@ -133,7 +135,7 @@ namespace FGUI
 
     if (iCount <= 0 || iSlot <= 0)
     {
-      m_scroll.Snap(0.f, 0.f);
+      m_pScroll.Snap(0.f, 0.f);
       return;
     }
 
@@ -143,8 +145,8 @@ namespace FGUI
     }
 
     const float flMax = static_cast<float>((iCount - 1) * iSlot);
-    m_scroll.SetTarget(static_cast<float>(m_ullSelectedEntry) * static_cast<float>(iSlot), flMax);
-    m_scroll.Update();
+    m_pScroll.SetTarget(static_cast<float>(m_ullSelectedEntry) * static_cast<float>(iSlot), flMax);
+    m_pScroll.Update(UsesAnimation(ANIMATION::SLIDE));
   }
 
   void CItemSelector::Input()

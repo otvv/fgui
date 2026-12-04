@@ -11,6 +11,41 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+  // Checkbox and color picker draw their title beside the control, outside the widget box.
+  int BesideTitle(const std::shared_ptr<FGUI::CWidgets> &widget)
+  {
+    if (!widget || widget->GetTitle().empty())
+    {
+      return 0;
+    }
+
+    int iGap = 0;
+
+    switch (widget->GetType())
+    {
+    case static_cast<int>(FGUI::WIDGET_TYPE::CHECKBOX):
+      iGap = 5;
+      break;
+    case static_cast<int>(FGUI::WIDGET_TYPE::COLORPICKER):
+      iGap = 8;
+      break;
+    default:
+      return 0;
+    }
+
+    int iWidth = FGUI::RENDER.GetTextSize(widget->GetFont(), widget->GetTitle()).m_iWidth;
+
+    if (iWidth <= 0)
+    {
+      iWidth = static_cast<int>(widget->GetTitle().size()) * 7;
+    }
+
+    return iGap + iWidth;
+  }
+}
+
 namespace FGUI
 {
   CContainer::CContainer()
@@ -18,16 +53,24 @@ namespace FGUI
     m_strTitle = "";
     m_strTooltip = "";
     m_bScrollBarState = false;
+    m_bDragScrollY = false;
+    m_bDragScrollX = false;
     m_bIsOpened = false;
+    m_bArranging = false;
+    m_iNextSpawn = 0;
+    m_eChildFlow = LAYOUT_FLOW::VERTICAL;
     m_uiKey = 0;
     m_anyFont = 0;
     m_iWidgetScrollOffset = 0;
     m_iWidgetScrollOffsetX = 0;
+    m_iScrollStep = 36;
     m_fnctCallback = nullptr;
     m_bIsFocusingOnWidget = false;
     m_pParentWidget = nullptr;
     m_pFocusedWidget = nullptr;
     m_nCursorStyle = static_cast<int>(CURSOR_STYLE::ARROW);
+    SetAnimationSupport(ANIMATION::FADE | ANIMATION::SCROLL | ANIMATION::SLIDE);
+    SetAnimationType(ANIMATION::FADE | ANIMATION::SCROLL);
     m_nType = static_cast<int>(WIDGET_TYPE::CONTAINER);
     m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::DRAW_FIRST);
   }
@@ -183,6 +226,639 @@ namespace FGUI
     return m_uiKey;
   }
 
+  int CContainer::ContentOrigin(bool horizontal)
+  {
+    if (!GetParentWidget())
+    {
+      return horizontal ? 0 : 8;
+    }
+
+    return horizontal ? 12 : 22;
+  }
+
+  int CContainer::ContentSpan(bool horizontal)
+  {
+    const int iOrigin = ContentOrigin(horizontal);
+    int iInset = 16;
+
+    if (!GetParentWidget())
+    {
+      iInset += horizontal ? 10 : 35;
+    }
+
+    const int iSize = horizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight;
+    const int iSpan = iSize - iInset - iOrigin;
+
+    return iSpan > 1 ? iSpan : 1;
+  }
+
+  int CContainer::MotionStep(bool horizontal)
+  {
+    if (Slides())
+    {
+      return ContentSpan(horizontal);
+    }
+
+    return m_iScrollStep;
+  }
+
+  bool CContainer::Slides()
+  {
+    return UsesAnimation(ANIMATION::SLIDE) && !UsesAnimation(ANIMATION::SCROLL);
+  }
+
+  void CContainer::SetChildFlow(FGUI::LAYOUT_FLOW flow)
+  {
+    m_eChildFlow = flow;
+  }
+
+  FGUI::LAYOUT_FLOW CContainer::FlowFor(const std::shared_ptr<FGUI::CWidgets> &widget)
+  {
+    if (widget && widget->HasFlow())
+    {
+      return widget->GetFlow();
+    }
+
+    // Group boxes tile across the parent. Every other widget follows the container flow.
+    if (widget && widget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER))
+    {
+      return LAYOUT_FLOW::HORIZONTAL;
+    }
+
+    return m_eChildFlow;
+  }
+
+  void CContainer::Arrange()
+  {
+    if (m_bArranging)
+    {
+      return;
+    }
+
+    m_bArranging = true;
+
+    constexpr int kGap = 8;
+
+    struct SItem
+    {
+      std::shared_ptr<FGUI::CWidgets> m_pWidget;
+      bool m_bGroup;
+      bool m_bRow;
+    };
+
+    std::vector<SItem> prgFixed;
+    struct SPage
+    {
+      std::shared_ptr<FGUI::CWidgets> m_pMedium;
+      int m_iPage;
+      std::vector<SItem> m_prgItems;
+    };
+    std::vector<SPage> prgPages;
+    struct SOrder
+    {
+      int m_iOrder;
+      std::shared_ptr<FGUI::CWidgets> m_pWidget;
+    };
+
+    std::vector<SOrder> prgOrder;
+
+    for (const std::shared_ptr<FGUI::CWidgets> &pWidget : m_prgpWidgets)
+    {
+      if (pWidget)
+      {
+        prgOrder.push_back({pWidget->m_iSpawnOrder, pWidget});
+      }
+    }
+
+    std::stable_sort(prgOrder.begin(), prgOrder.end(), [](const SOrder &left, const SOrder &right) {
+      return left.m_iOrder < right.m_iOrder;
+    });
+
+    for (const SOrder &entry : prgOrder)
+    {
+      const std::shared_ptr<FGUI::CWidgets> &pWidget = entry.m_pWidget;
+
+      if (pWidget->IsManualPosition())
+      {
+        continue;
+      }
+
+      const FGUI::LAYOUT_FLOW eFlow = FlowFor(pWidget);
+      const bool bGroup = pWidget->GetType() == static_cast<int>(WIDGET_TYPE::CONTAINER) && eFlow == LAYOUT_FLOW::HORIZONTAL;
+      SItem item = {pWidget, bGroup, eFlow == LAYOUT_FLOW::HORIZONTAL && !bGroup};
+
+      if (pWidget->GetMedium() && pWidget->m_iPage >= 0)
+      {
+        SPage *pPage = nullptr;
+
+        for (SPage &page : prgPages)
+        {
+          if (page.m_pMedium == pWidget->GetMedium() && page.m_iPage == pWidget->m_iPage)
+          {
+            pPage = &page;
+            break;
+          }
+        }
+
+        if (!pPage)
+        {
+          prgPages.push_back({pWidget->GetMedium(), pWidget->m_iPage, {}});
+          pPage = &prgPages.back();
+        }
+
+        pPage->m_prgItems.push_back(item);
+      }
+      else
+      {
+        prgFixed.push_back(item);
+      }
+    }
+
+    auto TitleSpace = [](const std::shared_ptr<FGUI::CWidgets> &widget) {
+      switch (widget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::COMBOBOX):
+      case static_cast<int>(WIDGET_TYPE::MULTIBOX):
+      case static_cast<int>(WIDGET_TYPE::TEXTBOX):
+      case static_cast<int>(WIDGET_TYPE::KEYBINDER):
+      case static_cast<int>(WIDGET_TYPE::LISTBOX):
+      case static_cast<int>(WIDGET_TYPE::ITEMSELECTOR):
+      case static_cast<int>(WIDGET_TYPE::SLIDER):
+        break;
+      default:
+        return 0;
+      }
+
+      if (widget->GetTitle().empty())
+      {
+        return 0;
+      }
+
+      int iHeight = FGUI::RENDER.GetTextSize(widget->GetFont(), widget->GetTitle()).m_iHeight;
+
+      if (iHeight <= 0)
+      {
+        iHeight = 16;
+      }
+
+      return iHeight + (widget->GetType() == static_cast<int>(WIDGET_TYPE::SLIDER) ? 12 : 6);
+    };
+
+    auto KeepsSize = [](int type) {
+      switch (type)
+      {
+      case static_cast<int>(WIDGET_TYPE::CHECKBOX):
+      case static_cast<int>(WIDGET_TYPE::COLORPICKER):
+      case static_cast<int>(WIDGET_TYPE::LABEL):
+        return true;
+      default:
+        return false;
+      }
+    };
+
+    auto NaturalSize = [](const std::shared_ptr<FGUI::CWidgets> &widget) {
+      FGUI::DIMENSION dmSize = widget->PreferredSize();
+
+      if (dmSize.m_iWidth > 0 && dmSize.m_iHeight > 0)
+      {
+        return dmSize;
+      }
+
+      switch (widget->GetType())
+      {
+      case static_cast<int>(WIDGET_TYPE::SLIDER):
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 100;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 2;
+        }
+        break;
+      case static_cast<int>(WIDGET_TYPE::BUTTON):
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 100;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 25;
+        }
+        break;
+      case static_cast<int>(WIDGET_TYPE::CHECKBOX):
+        dmSize = {16, 16};
+        break;
+      case static_cast<int>(WIDGET_TYPE::COLORPICKER):
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 20;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 16;
+        }
+        break;
+      case static_cast<int>(WIDGET_TYPE::LISTBOX):
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 150;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 150;
+        }
+        break;
+      case static_cast<int>(WIDGET_TYPE::TABPANEL):
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 110;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 25;
+        }
+        break;
+      case static_cast<int>(WIDGET_TYPE::LABEL):
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 8;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 16;
+        }
+        break;
+      default:
+        if (dmSize.m_iWidth <= 0)
+        {
+          dmSize.m_iWidth = 150;
+        }
+        if (dmSize.m_iHeight <= 0)
+        {
+          dmSize.m_iHeight = 20;
+        }
+        break;
+      }
+
+      return dmSize;
+    };
+
+    auto PlaceStack = [&](const std::vector<SItem> &items, int x, int y, int width) {
+      int iCursor = y;
+
+      for (std::size_t iIndex = 0; iIndex < items.size(); ++iIndex)
+      {
+        if (iIndex > 0)
+        {
+          iCursor += kGap;
+        }
+
+        const std::shared_ptr<FGUI::CWidgets> &pWidget = items[iIndex].m_pWidget;
+        iCursor += TitleSpace(pWidget);
+
+        const FGUI::DIMENSION dmNatural = NaturalSize(pWidget);
+        const int iType = pWidget->GetType();
+        int iSlotWidth = dmNatural.m_iWidth + BesideTitle(pWidget);
+
+        if (iType == static_cast<int>(WIDGET_TYPE::BUTTON) && !pWidget->HasSize())
+        {
+          iSlotWidth = width;
+        }
+        else if (iSlotWidth > width || iType == static_cast<int>(WIDGET_TYPE::COMBOBOX) || iType == static_cast<int>(WIDGET_TYPE::MULTIBOX) || iType == static_cast<int>(WIDGET_TYPE::TEXTBOX) || iType == static_cast<int>(WIDGET_TYPE::KEYBINDER) || iType == static_cast<int>(WIDGET_TYPE::SLIDER) || iType == static_cast<int>(WIDGET_TYPE::LISTBOX) || iType == static_cast<int>(WIDGET_TYPE::ITEMSELECTOR))
+        {
+          iSlotWidth = width;
+        }
+
+        if (!KeepsSize(iType))
+        {
+          pWidget->Resize(static_cast<unsigned int>(iSlotWidth), static_cast<unsigned int>(dmNatural.m_iHeight));
+        }
+
+        pWidget->Place(x, iCursor);
+        iCursor += dmNatural.m_iHeight;
+      }
+
+      return iCursor - y;
+    };
+
+    auto MeasureStack = [&](const std::vector<SItem> &items) {
+      int iHeight = 0;
+
+      for (std::size_t iIndex = 0; iIndex < items.size(); ++iIndex)
+      {
+        if (iIndex > 0)
+        {
+          iHeight += kGap;
+        }
+
+        iHeight += TitleSpace(items[iIndex].m_pWidget) + NaturalSize(items[iIndex].m_pWidget).m_iHeight;
+      }
+
+      return iHeight;
+    };
+
+    auto PlaceRow = [&](const std::vector<SItem> &items, int x, int y, int width, bool place) {
+      struct SCell
+      {
+        std::shared_ptr<FGUI::CWidgets> m_pWidget;
+        int m_iWidth;
+        int m_iHeight;
+        int m_iTitle;
+        bool m_bGrow;
+      };
+
+      std::vector<std::vector<SCell>> prgLines;
+      std::vector<SCell> prgLine;
+      int iLineWidth = 0;
+
+      for (const SItem &item : items)
+      {
+        const FGUI::DIMENSION dmNatural = NaturalSize(item.m_pWidget);
+        const bool bKeep = KeepsSize(item.m_pWidget->GetType());
+        int iSlotWidth = dmNatural.m_iWidth + (bKeep ? BesideTitle(item.m_pWidget) : 0);
+
+        // A title drawn beside the box is part of the row. If it still crosses the group, the group scrolls.
+        if (!bKeep && iSlotWidth > width)
+        {
+          iSlotWidth = width;
+        }
+
+        if (iSlotWidth < 1)
+        {
+          iSlotWidth = 1;
+        }
+
+        const int iNeed = iSlotWidth + (prgLine.empty() ? 0 : kGap);
+
+        if (!prgLine.empty() && iLineWidth + iNeed > width)
+        {
+          prgLines.push_back(prgLine);
+          prgLine.clear();
+          iLineWidth = 0;
+        }
+
+        if (!prgLine.empty())
+        {
+          iLineWidth += kGap;
+        }
+
+        prgLine.push_back({item.m_pWidget, iSlotWidth, dmNatural.m_iHeight, TitleSpace(item.m_pWidget), !bKeep});
+        iLineWidth += iSlotWidth;
+      }
+
+      if (!prgLine.empty())
+      {
+        prgLines.push_back(prgLine);
+      }
+
+      for (std::vector<SCell> &prgCells : prgLines)
+      {
+        if (prgCells.size() == 1 && prgCells[0].m_pWidget->GetType() == static_cast<int>(WIDGET_TYPE::BUTTON) && !prgCells[0].m_pWidget->HasSize())
+        {
+          prgCells[0].m_iWidth = width;
+          prgCells[0].m_bGrow = false;
+        }
+      }
+
+      int iCursor = y;
+
+      for (std::size_t iLine = 0; iLine < prgLines.size(); ++iLine)
+      {
+        if (iLine > 0)
+        {
+          iCursor += kGap;
+        }
+
+        std::vector<SCell> &prgCells = prgLines[iLine];
+        int iUsed = 0;
+        int iGrowers = 0;
+        int iMaxTitle = 0;
+        int iMaxHeight = 0;
+
+        for (const SCell &cell : prgCells)
+        {
+          iUsed += cell.m_iWidth;
+
+          if (cell.m_bGrow)
+          {
+            ++iGrowers;
+          }
+
+          iMaxTitle = std::max(iMaxTitle, cell.m_iTitle);
+          iMaxHeight = std::max(iMaxHeight, cell.m_iHeight);
+        }
+
+        if (!prgCells.empty())
+        {
+          iUsed += kGap * (static_cast<int>(prgCells.size()) - 1);
+        }
+
+        int iExtra = width - iUsed;
+
+        if (iExtra < 0)
+        {
+          iExtra = 0;
+        }
+
+        const int iShare = iGrowers > 0 ? iExtra / iGrowers : 0;
+        int iRemainder = iGrowers > 0 ? iExtra - (iShare * iGrowers) : 0;
+        int iCursorX = x;
+
+        if (place)
+        {
+          for (SCell &cell : prgCells)
+          {
+            int iSlotWidth = cell.m_iWidth;
+
+            if (cell.m_bGrow)
+            {
+              iSlotWidth += iShare;
+
+              if (iRemainder > 0)
+              {
+                iSlotWidth += iRemainder;
+                iRemainder = 0;
+              }
+            }
+
+            if (!KeepsSize(cell.m_pWidget->GetType()))
+            {
+              cell.m_pWidget->Resize(static_cast<unsigned int>(iSlotWidth), static_cast<unsigned int>(cell.m_iHeight));
+            }
+
+            cell.m_pWidget->Place(iCursorX, iCursor + iMaxTitle);
+            iCursorX += iSlotWidth + kGap;
+          }
+        }
+
+        iCursor += iMaxTitle + iMaxHeight;
+      }
+
+      return iCursor - y;
+    };
+
+    auto PlaceGrid = [&](const std::vector<SItem> &items, int x, int y, int width, int height, bool place) {
+      const int iCount = static_cast<int>(items.size());
+
+      if (iCount <= 0)
+      {
+        return 0;
+      }
+
+      const int iColumns = std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<double>(iCount)))));
+      const int iRows = (iCount + iColumns - 1) / iColumns;
+      const int iGapsX = iColumns > 1 ? kGap * (iColumns - 1) : 0;
+      const int iGapsY = iRows > 1 ? kGap * (iRows - 1) : 0;
+      int iCellWidth = (width - iGapsX) / iColumns;
+      int iCellHeight = (height - iGapsY) / iRows;
+
+      if (iCellWidth < 1)
+      {
+        iCellWidth = 1;
+      }
+
+      if (iCellHeight < 1)
+      {
+        iCellHeight = 1;
+      }
+
+      int iRemWidth = width - (iCellWidth * iColumns + iGapsX);
+      int iRemHeight = height - (iCellHeight * iRows + iGapsY);
+
+      if (iRemWidth < 0)
+      {
+        iRemWidth = 0;
+      }
+
+      if (iRemHeight < 0)
+      {
+        iRemHeight = 0;
+      }
+
+      if (place)
+      {
+        for (int iIndex = 0; iIndex < iCount; ++iIndex)
+        {
+          const int iColumn = iIndex % iColumns;
+          const int iRow = iIndex / iColumns;
+          const int iSlotWidth = iCellWidth + (iColumn == iColumns - 1 ? iRemWidth : 0);
+          const int iSlotHeight = iCellHeight + (iRow == iRows - 1 ? iRemHeight : 0);
+
+          items[static_cast<std::size_t>(iIndex)].m_pWidget->Resize(static_cast<unsigned int>(iSlotWidth), static_cast<unsigned int>(iSlotHeight));
+          items[static_cast<std::size_t>(iIndex)].m_pWidget->Place(x + iColumn * (iCellWidth + kGap), y + iRow * (iCellHeight + kGap));
+        }
+      }
+
+      return height;
+    };
+
+    auto Layout = [&](const std::vector<SItem> &items, int x, int y, int width, int height, bool fill) {
+      if (items.empty())
+      {
+        return 0;
+      }
+
+      struct SRun
+      {
+        bool m_bGroup;
+        bool m_bRow;
+        std::vector<SItem> m_prgItems;
+      };
+
+      std::vector<SRun> prgRuns;
+
+      for (const SItem &item : items)
+      {
+        if (prgRuns.empty() || prgRuns.back().m_bGroup != item.m_bGroup || prgRuns.back().m_bRow != item.m_bRow)
+        {
+          prgRuns.push_back({item.m_bGroup, item.m_bRow, {}});
+        }
+
+        prgRuns.back().m_prgItems.push_back(item);
+      }
+
+      int iFixed = prgRuns.size() > 1 ? kGap * (static_cast<int>(prgRuns.size()) - 1) : 0;
+      int iFlex = 0;
+
+      for (const SRun &run : prgRuns)
+      {
+        if (run.m_bGroup)
+        {
+          ++iFlex;
+          continue;
+        }
+
+        iFixed += run.m_bRow ? PlaceRow(run.m_prgItems, x, y, width, false) : MeasureStack(run.m_prgItems);
+      }
+
+      const int iLeftover = std::max(0, height - iFixed);
+      const int iShare = iFlex > 0 ? iLeftover / iFlex : 0;
+      int iRemainder = iFlex > 0 ? iLeftover - (iShare * iFlex) : 0;
+      int iCursor = y;
+
+      for (std::size_t iRun = 0; iRun < prgRuns.size(); ++iRun)
+      {
+        if (iRun > 0)
+        {
+          iCursor += kGap;
+        }
+
+        const SRun &run = prgRuns[iRun];
+
+        if (run.m_bGroup)
+        {
+          int iBlock = iShare;
+
+          if (!fill)
+          {
+            const int iCount = static_cast<int>(run.m_prgItems.size());
+            const int iColumns = std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<double>(iCount)))));
+            const int iRows = (iCount + iColumns - 1) / iColumns;
+            iBlock = iRows * 160 + (iRows > 1 ? kGap * (iRows - 1) : 0);
+          }
+          else if (iRemainder > 0)
+          {
+            iBlock += iRemainder;
+            iRemainder = 0;
+          }
+
+          PlaceGrid(run.m_prgItems, x, iCursor, width, std::max(1, iBlock), true);
+          iCursor += std::max(1, iBlock);
+        }
+        else if (run.m_bRow)
+        {
+          iCursor += PlaceRow(run.m_prgItems, x, iCursor, width, true);
+        }
+        else
+        {
+          iCursor += PlaceStack(run.m_prgItems, x, iCursor, width);
+        }
+      }
+
+      return iCursor - y;
+    };
+
+    const int iX = ContentOrigin(true);
+    const int iY = ContentOrigin(false);
+    const int iWidth = ContentSpan(true);
+    const int iHeight = ContentSpan(false);
+    const int iUsed = Layout(prgFixed, iX, iY, iWidth, iHeight, prgPages.empty());
+
+    if (!prgPages.empty())
+    {
+      const int iPageY = iY + iUsed + (iUsed > 0 ? kGap : 0);
+      const int iPageHeight = std::max(1, iHeight - (iPageY - iY));
+
+      for (const SPage &page : prgPages)
+      {
+        Layout(page.m_prgItems, iX, iPageY, iWidth, iPageHeight, true);
+      }
+    }
+
+    m_bArranging = false;
+  }
+
   void CContainer::AddWidget(std::shared_ptr<FGUI::CWidgets> widget, bool padding)
   {
     if (!widget)
@@ -192,9 +868,10 @@ namespace FGUI
 
     // set the parent widget
     widget->SetParentWidget(shared_from_this());
+    widget->m_iSpawnOrder = m_iNextSpawn++;
 
-    // configure padding
-    if (padding)
+    // padding only stretches widgets the user placed by hand. Auto placement sizes the rest
+    if (padding && widget->IsManualPosition())
     {
       static constexpr int iScrollBarWidth = 15;
 
@@ -309,20 +986,21 @@ namespace FGUI
         continue;
       }
 
-      const int iFar = horizontal ? pWidget->GetPosition().m_iX + pWidget->GetSize().m_iWidth : pWidget->GetPosition().m_iY + pWidget->GetSize().m_iHeight;
+      int iFar = horizontal ? pWidget->GetPosition().m_iX + pWidget->GetSize().m_iWidth : pWidget->GetPosition().m_iY + pWidget->GetSize().m_iHeight;
+
+      if (horizontal)
+      {
+        iFar += BesideTitle(pWidget);
+      }
+
       iEdge = std::max(iEdge, iFar);
     }
 
     return iEdge;
   }
 
-  float CContainer::ScrollMax(bool horizontal)
+  float CContainer::ThumbRange(bool horizontal)
   {
-    if (m_bScrollBarState)
-    {
-      return 0.f;
-    }
-
     const int iContent = ContentEdge(horizontal);
     const int iLimit = horizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight;
     int iInset = 16;
@@ -335,12 +1013,123 @@ namespace FGUI
     return static_cast<float>(std::max(0, iContent + iInset - iLimit));
   }
 
+  float CContainer::ScrollMax(bool horizontal)
+  {
+    if (m_bScrollBarState)
+    {
+      return 0.f;
+    }
+
+    return ThumbRange(horizontal);
+  }
+
+  void CContainer::ScrollBarMetrics(bool horizontal, FGUI::AREA &area, int &thumb, int &travel)
+  {
+    const bool bOther = ThumbRange(!horizontal) > 0.f;
+    const FGUI::POINT ptOrigin = GetAbsolutePosition();
+    const int iInset = bOther ? 24 : 12;
+    const int iTrack = std::max(1, (horizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight) - iInset);
+
+    if (horizontal)
+    {
+      area = {ptOrigin.m_iX + 6, ptOrigin.m_iY + m_dmSize.m_iHeight - 12, iTrack, 8};
+    }
+    else
+    {
+      area = {ptOrigin.m_iX + m_dmSize.m_iWidth - 12, ptOrigin.m_iY + 6, 8, iTrack};
+    }
+
+    const float flRange = ThumbRange(horizontal);
+    const float flView = static_cast<float>(horizontal ? m_dmSize.m_iWidth : m_dmSize.m_iHeight);
+    thumb = iTrack;
+
+    if (flRange > 0.f)
+    {
+      thumb = static_cast<int>(iTrack * (flView / (flView + flRange)));
+    }
+
+    if (thumb < 24)
+    {
+      thumb = 24;
+    }
+
+    if (thumb > iTrack)
+    {
+      thumb = iTrack;
+    }
+
+    travel = std::max(1, iTrack - thumb);
+  }
+
+  bool CContainer::WidgetInView(const std::shared_ptr<FGUI::CWidgets> &widget)
+  {
+    if (!m_bScrollBarState || !widget)
+    {
+      return true;
+    }
+
+    const FGUI::POINT ptWidget = widget->GetAbsolutePosition();
+    const FGUI::POINT ptOrigin = GetAbsolutePosition();
+    const FGUI::DIMENSION dmWidget = widget->GetSize();
+
+    return ptWidget.m_iX + dmWidget.m_iWidth > ptOrigin.m_iX && ptWidget.m_iX < ptOrigin.m_iX + m_dmSize.m_iWidth && ptWidget.m_iY + dmWidget.m_iHeight > ptOrigin.m_iY && ptWidget.m_iY < ptOrigin.m_iY + m_dmSize.m_iHeight;
+  }
+
+  void CContainer::DrawScrollBars()
+  {
+    if (!m_bScrollBarState || !GetParentWidget())
+    {
+      return;
+    }
+
+    for (int iAxis = 0; iAxis < 2; ++iAxis)
+    {
+      const bool bHorizontal = iAxis == 1;
+      const float flRange = ThumbRange(bHorizontal);
+
+      if (flRange <= 0.f)
+      {
+        continue;
+      }
+
+      FGUI::AREA arTrack = {};
+      int iThumb = 0;
+      int iTravel = 1;
+      ScrollBarMetrics(bHorizontal, arTrack, iThumb, iTravel);
+
+      const int iOffset = bHorizontal ? m_iWidgetScrollOffsetX : m_iWidgetScrollOffset;
+      int iThumbPos = static_cast<int>((iTravel * static_cast<float>(iOffset)) / flRange);
+
+      if (iThumbPos < 0)
+      {
+        iThumbPos = 0;
+      }
+
+      if (iThumbPos > iTravel)
+      {
+        iThumbPos = iTravel;
+      }
+      FGUI::RENDER.RoundedRectangle(arTrack.m_iLeft, arTrack.m_iTop, arTrack.m_iRight, arTrack.m_iBottom, 4, FGUI::STYLE.Track());
+
+      if (bHorizontal)
+      {
+        FGUI::RENDER.RoundedRectangle(arTrack.m_iLeft + iThumbPos, arTrack.m_iTop + 1, iThumb, arTrack.m_iBottom - 2, 3, FGUI::STYLE.Accent(), false, true);
+      }
+      else
+      {
+        FGUI::RENDER.RoundedRectangle(arTrack.m_iLeft + 1, arTrack.m_iTop + iThumbPos, arTrack.m_iRight - 2, iThumb, 3, FGUI::STYLE.Accent(), false, true);
+      }
+    }
+  }
+
   int CContainer::BuildScrollCues(SScrollCue cues[4])
   {
     const float flMaxX = ScrollMax(true);
     const float flMaxY = ScrollMax(false);
 
-    if (flMaxX <= 0.f && flMaxY <= 0.f)
+    const bool bFading = m_pCueFade[0].Value() > 0.01f || m_pCueFade[1].Value() > 0.01f || m_pCueFade[2].Value() > 0.01f || m_pCueFade[3].Value() > 0.01f;
+
+    if (flMaxX <= 0.f && flMaxY <= 0.f && !bFading)
     {
       return 0;
     }
@@ -353,23 +1142,36 @@ namespace FGUI
     constexpr int kCue = 26;
     int iCount = 0;
 
-    if (flMaxY > 0.f)
+    if (flMaxY > 0.f || m_pCueFade[0].Value() > 0.01f || m_pCueFade[1].Value() > 0.01f)
     {
-      const float flTop = std::min(m_scroll.Target() / 36.f, 1.f);
-      const float flBottom = std::min((flMaxY - m_scroll.Target()) / 36.f, 1.f);
-      cues[iCount++] = {arPanel.m_iLeft, iTop, arPanel.m_iRight, kCue, false, false, flTop, bWindow ? 0 : iRadius, bWindow ? 0 : 1};
-      cues[iCount++] = {arPanel.m_iLeft, arPanel.m_iTop + arPanel.m_iBottom - kCue, arPanel.m_iRight, kCue, true, false, flBottom, iRadius, 2};
+      cues[iCount++] = {arPanel.m_iLeft, iTop, arPanel.m_iRight, kCue, false, false, m_pCueFade[0].Value(), bWindow ? 0 : iRadius, bWindow ? 0 : 1};
+      cues[iCount++] = {arPanel.m_iLeft, arPanel.m_iTop + arPanel.m_iBottom - kCue, arPanel.m_iRight, kCue, true, false, m_pCueFade[1].Value(), iRadius, 2};
     }
 
-    if (flMaxX > 0.f)
+    if (flMaxX > 0.f || m_pCueFade[2].Value() > 0.01f || m_pCueFade[3].Value() > 0.01f)
     {
-      const float flLeft = std::min(m_scrollX.Target() / 36.f, 1.f);
-      const float flRight = std::min((flMaxX - m_scrollX.Target()) / 36.f, 1.f);
-      cues[iCount++] = {arPanel.m_iLeft, iTop, kCue, iHeight, false, true, flLeft, iRadius, bWindow ? 5 : 6};
-      cues[iCount++] = {arPanel.m_iLeft + arPanel.m_iRight - kCue, iTop, kCue, iHeight, true, true, flRight, iRadius, bWindow ? 8 : 7};
+      cues[iCount++] = {arPanel.m_iLeft, iTop, kCue, iHeight, false, true, m_pCueFade[2].Value(), iRadius, bWindow ? 5 : 6};
+      cues[iCount++] = {arPanel.m_iLeft + arPanel.m_iRight - kCue, iTop, kCue, iHeight, true, true, m_pCueFade[3].Value(), iRadius, bWindow ? 8 : 7};
     }
 
     return iCount;
+  }
+
+  void CContainer::EaseCues()
+  {
+    const float flMaxY = ScrollMax(false);
+    const float flMaxX = ScrollMax(true);
+    const float flStep = static_cast<float>(m_iScrollStep);
+    const float flTop = flMaxY > 0.f ? std::min(m_pScroll.Offset() / flStep, 1.f) : 0.f;
+    const float flBottom = flMaxY > 0.f ? std::min((flMaxY - m_pScroll.Offset()) / flStep, 1.f) : 0.f;
+    const float flLeft = flMaxX > 0.f ? std::min(m_pScrollX.Offset() / flStep, 1.f) : 0.f;
+    const float flRight = flMaxX > 0.f ? std::min((flMaxX - m_pScrollX.Offset()) / flStep, 1.f) : 0.f;
+
+    const bool bFade = UsesAnimation(ANIMATION::FADE);
+    m_pCueFade[0].Toward(flTop, bFade);
+    m_pCueFade[1].Toward(flBottom, bFade);
+    m_pCueFade[2].Toward(flLeft, bFade);
+    m_pCueFade[3].Toward(flRight, bFade);
   }
 
   bool CContainer::CursorOnScrollCue()
@@ -379,17 +1181,17 @@ namespace FGUI
       return false;
     }
 
-    SScrollCue cues[4] = {};
-    const int iCount = BuildScrollCues(cues);
+    SScrollCue prgCues[4] = {};
+    const int iCount = BuildScrollCues(prgCues);
 
     for (int i = 0; i < iCount; ++i)
     {
-      if (cues[i].m_flAmount <= 0.01f)
+      if (prgCues[i].m_flAmount <= 0.01f)
       {
         continue;
       }
 
-      if (FGUI::INPUT.IsCursorInArea({cues[i].m_iX, cues[i].m_iY, cues[i].m_iWidth, cues[i].m_iHeight}))
+      if (FGUI::INPUT.IsCursorInArea({prgCues[i].m_iX, prgCues[i].m_iY, prgCues[i].m_iWidth, prgCues[i].m_iHeight}))
       {
         return true;
       }
@@ -438,40 +1240,6 @@ namespace FGUI
       dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
 
       FGUI::STYLE.GroupBox(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom);
-
-      if (m_bScrollBarState && !m_prgpWidgets.empty())
-      {
-        FGUI::AREA arScrollBarRegion = {(arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 15, arWidgetRegion.m_iTop, 15, m_dmSize.m_iHeight};
-
-        static constexpr FGUI::DIMENSION dmScrollBarThumbWidth = {8, 5};
-
-        const auto pLastWidget = m_prgpWidgets.back();
-        const float flContentY = static_cast<float>(pLastWidget->GetPosition().m_iY);
-        const float flViewHeight = static_cast<float>(m_dmSize.m_iHeight);
-        const float flLastHeight = static_cast<float>(pLastWidget->GetSize().m_iHeight);
-
-        float flScrollbarThumbSize = flViewHeight;
-        float flScrollbarThumbPosition = 0.f;
-
-        if (flContentY > 1.f)
-        {
-          flScrollbarThumbSize = ((flViewHeight - flLastHeight) / flContentY) * (flViewHeight - flLastHeight);
-
-          const float flDenom = (flContentY + flLastHeight) - (flViewHeight - 10.f);
-          if (flDenom > 0.f)
-          {
-            flScrollbarThumbPosition = ((flViewHeight - 10.f) - flScrollbarThumbSize) * (static_cast<float>(m_iWidgetScrollOffset) / flDenom);
-          }
-        }
-
-        if (flScrollbarThumbSize < static_cast<float>(dmScrollBarThumbWidth.m_iHeight))
-        {
-          flScrollbarThumbSize = static_cast<float>(dmScrollBarThumbWidth.m_iHeight);
-        }
-
-        FGUI::RENDER.RoundedRectangle(arScrollBarRegion.m_iLeft, arScrollBarRegion.m_iTop, arScrollBarRegion.m_iRight, arScrollBarRegion.m_iBottom, 6, FGUI::STYLE.Track());
-        FGUI::RENDER.RoundedRectangle((arScrollBarRegion.m_iLeft + 4), (arScrollBarRegion.m_iTop + flScrollbarThumbPosition) + 5, dmScrollBarThumbWidth.m_iWidth, static_cast<int>(flScrollbarThumbSize), 4, FGUI::STYLE.Accent(), false, false);
-      }
     }
 
     // this will tell the container to skip focused widgets (so it can be drawned after all other widgets)
@@ -493,7 +1261,7 @@ namespace FGUI
     }
 
     const bool bWindow = !GetParentWidget();
-    const bool bClipContent = ScrollMax(true) > 0.f || ScrollMax(false) > 0.f;
+    const bool bClipContent = m_bScrollBarState ? (ThumbRange(true) > 0.f || ThumbRange(false) > 0.f) : (ScrollMax(true) > 0.f || ScrollMax(false) > 0.f);
 
     if (bClipContent)
     {
@@ -525,8 +1293,7 @@ namespace FGUI
 
         if (m_bScrollBarState)
         {
-          // check if the widgets are inside the boundaries of the groupbox
-          if ((pWidgets->GetAbsolutePosition().m_iY + pWidgets->GetSize().m_iHeight) <= (GetAbsolutePosition().m_iY + GetSize().m_iHeight) && (pWidgets->GetAbsolutePosition().m_iY >= GetAbsolutePosition().m_iY))
+          if (WidgetInView(pWidgets))
           {
             if (FGUI::INPUT.IsCursorInArea(arWidgetsRegion) && !GetFocusedWidget())
             {
@@ -552,14 +1319,16 @@ namespace FGUI
     {
       FGUI::RENDER.PopClip();
 
-      SScrollCue cues[4] = {};
-      const int iCueCount = BuildScrollCues(cues);
+      SScrollCue prgCues[4] = {};
+      const int iCueCount = BuildScrollCues(prgCues);
 
       for (int iCue = 0; iCue < iCueCount; ++iCue)
       {
-        FGUI::STYLE.ScrollCue(cues[iCue].m_iX, cues[iCue].m_iY, cues[iCue].m_iWidth, cues[iCue].m_iHeight, cues[iCue].m_bTowardEnd, cues[iCue].m_bHorizontal, cues[iCue].m_flAmount, cues[iCue].m_iRadius, cues[iCue].m_iCorners);
+        FGUI::STYLE.ScrollCue(prgCues[iCue].m_iX, prgCues[iCue].m_iY, prgCues[iCue].m_iWidth, prgCues[iCue].m_iHeight, prgCues[iCue].m_bTowardEnd, prgCues[iCue].m_bHorizontal, prgCues[iCue].m_flAmount, prgCues[iCue].m_iRadius, prgCues[iCue].m_iCorners);
       }
     }
+
+    DrawScrollBars();
 
     // The top fade covers the edge the title sits on, so the label is drawn after it.
     if (bGroup && m_strTitle.length() > 0)
@@ -583,8 +1352,7 @@ namespace FGUI
 
         if (m_bScrollBarState)
         {
-          // check if the widgets are inside the boundaries of the groupbox
-          if ((pWidgetToSkip->GetAbsolutePosition().m_iY + pWidgetToSkip->GetSize().m_iHeight) <= (GetAbsolutePosition().m_iY + GetSize().m_iHeight) && (pWidgetToSkip->GetAbsolutePosition().m_iY >= GetAbsolutePosition().m_iY))
+          if (WidgetInView(pWidgetToSkip))
           {
             if (FGUI::INPUT.IsCursorInArea(arSkippedWidgetRegion))
             {
@@ -661,57 +1429,117 @@ namespace FGUI
     }
     else // if the container is behaving like a groupbox
     {
-      if (m_bScrollBarState)
-      {
-        static bool bIsDraggingThumb = false;
-
-        FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
-        FGUI::AREA arScrollBarRegion = {(arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - 15, arWidgetRegion.m_iTop, 15, arWidgetRegion.m_iBottom};
-
-        if (FGUI::INPUT.IsCursorInArea(arScrollBarRegion))
+        if (m_bScrollBarState)
         {
-          // change cursor
+        const float flMaxY = ThumbRange(false);
+        const float flMaxX = ThumbRange(true);
+        FGUI::AREA arPanel = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+        FGUI::AREA arBarY = {};
+        FGUI::AREA arBarX = {};
+        int iThumbY = 0;
+        int iThumbX = 0;
+        int iTravelY = 1;
+        int iTravelX = 1;
+        ScrollBarMetrics(false, arBarY, iThumbY, iTravelY);
+        ScrollBarMetrics(true, arBarX, iThumbX, iTravelX);
+
+        if (flMaxY > 0.f && FGUI::INPUT.IsCursorInArea(arBarY))
+        {
           SetCursor(CURSOR_STYLE::HAND);
 
           if (FGUI::INPUT.IsKeyPressed(MOUSE_1))
           {
-            bIsDraggingThumb = true;
+            m_bDragScrollY = true;
           }
         }
 
-        if (bIsDraggingThumb)
+        if (flMaxX > 0.f && FGUI::INPUT.IsCursorInArea(arBarX))
         {
-          FGUI::POINT ptCursorPosDelta = FGUI::INPUT.GetCursorPosDelta();
+          SetCursor(CURSOR_STYLE::HAND);
 
-          static constexpr int iLinesToScroll = 2; // NOTE: feel free to change this
-
-          if (FGUI::INPUT.IsKeyHeld(MOUSE_1))
+          if (FGUI::INPUT.IsKeyPressed(MOUSE_1))
           {
-            m_iWidgetScrollOffset += (ptCursorPosDelta.m_iY * iLinesToScroll);
+            m_bDragScrollX = true;
+          }
+        }
+
+        if (m_bDragScrollY || m_bDragScrollX)
+        {
+          const FGUI::POINT ptCursorPosDelta = FGUI::INPUT.GetCursorPosDelta();
+
+          if (FGUI::INPUT.IsKeyHeld(MOUSE_1) && !GetFocusedWidget())
+          {
+            if (m_bDragScrollY && flMaxY > 0.f)
+            {
+              m_pScroll.Follow(m_pScroll.Target() + ptCursorPosDelta.m_iY * (flMaxY / static_cast<float>(iTravelY)), flMaxY, true);
+            }
+
+            if (m_bDragScrollX && flMaxX > 0.f)
+            {
+              m_pScrollX.Follow(m_pScrollX.Target() + ptCursorPosDelta.m_iX * (flMaxX / static_cast<float>(iTravelX)), flMaxX, true);
+            }
           }
           else
           {
-            bIsDraggingThumb = false;
-          }
+            if (m_bDragScrollY)
+            {
+              m_pScroll.Retarget(m_pScroll.Target(), flMaxY);
+            }
 
-          // disable scrolling if a widget is being focused
-          if (GetFocusedWidget())
+            if (m_bDragScrollX)
+            {
+              m_pScrollX.Retarget(m_pScrollX.Target(), flMaxX);
+            }
+
+            m_bDragScrollY = false;
+            m_bDragScrollX = false;
+          }
+        }
+
+        if ((flMaxX > 0.f || flMaxY > 0.f) && FGUI::INPUT.IsCursorInArea(arPanel) && !((flMaxY > 0.f && FGUI::INPUT.IsCursorInArea(arBarY)) || (flMaxX > 0.f && FGUI::INPUT.IsCursorInArea(arBarX))))
+        {
+          const int iWheel = FGUI::INPUT.ConsumeWheel();
+          const bool bSideways = FGUI::INPUT.IsKeyHeld(KEY_LSHIFT) || FGUI::INPUT.IsKeyHeld(KEY_RSHIFT) || flMaxY <= 0.f;
+
+          if (iWheel != 0)
           {
-            bIsDraggingThumb = false;
+            if (bSideways && flMaxX > 0.f)
+            {
+              m_pScrollX.Nudge(static_cast<float>(-iWheel * MotionStep(true)), flMaxX);
+            }
+            else if (flMaxY > 0.f)
+            {
+              m_pScroll.Nudge(static_cast<float>(-iWheel * MotionStep(false)), flMaxY);
+            }
           }
         }
 
-        if (m_prgpWidgets.empty())
+        if (flMaxY <= 0.f)
         {
-          m_iWidgetScrollOffset = 0;
+          m_pScroll.Snap(0.f, 0.f);
         }
-        else
+        else if (m_pScroll.Target() > flMaxY)
         {
-          const auto pLastWidget = m_prgpWidgets.back();
-          m_iWidgetScrollOffset = std::clamp(m_iWidgetScrollOffset, 0, std::max(0, ((pLastWidget->GetPosition().m_iY + (pLastWidget->GetSize().m_iHeight + 15))) - m_dmSize.m_iHeight));
+          m_pScroll.SetTarget(flMaxY, flMaxY);
         }
+
+        if (flMaxX <= 0.f)
+        {
+          m_pScrollX.Snap(0.f, 0.f);
+        }
+        else if (m_pScrollX.Target() > flMaxX)
+        {
+          m_pScrollX.SetTarget(flMaxX, flMaxX);
+        }
+
+        m_pScroll.Update(true);
+        m_pScrollX.Update(true);
+        m_iWidgetScrollOffset = static_cast<int>(std::lround(m_pScroll.Offset()));
+        m_iWidgetScrollOffsetX = static_cast<int>(std::lround(m_pScrollX.Offset()));
       }
     }
+
+    Arrange();
 
     // this will tell the container to skip focused widgets (so it can be drawned after all other widgets)
     bool bSkipWidget = false;
@@ -735,7 +1563,7 @@ namespace FGUI
 
         if (m_bScrollBarState)
         {
-          if ((pWidgetToSkip->GetAbsolutePosition().m_iY + pWidgetToSkip->GetSize().m_iHeight) <= (GetAbsolutePosition().m_iY + GetSize().m_iHeight) && (pWidgetToSkip->GetAbsolutePosition().m_iY >= GetAbsolutePosition().m_iY))
+          if (WidgetInView(pWidgetToSkip))
           {
             pWidgetToSkip->Update();
 
@@ -798,7 +1626,7 @@ namespace FGUI
 
         if (m_bScrollBarState)
         {
-          if ((pWidgets->GetAbsolutePosition().m_iY + pWidgets->GetSize().m_iHeight) <= (GetAbsolutePosition().m_iY + GetSize().m_iHeight) && (pWidgets->GetAbsolutePosition().m_iY >= GetAbsolutePosition().m_iY))
+          if (WidgetInView(pWidgets))
           {
             pWidgets->Update();
 
@@ -876,8 +1704,37 @@ namespace FGUI
       }
     }
 
+    if (m_bScrollBarState && GetParentWidget())
+    {
+      FGUI::AREA arBarY = {};
+      FGUI::AREA arBarX = {};
+      int iThumb = 0;
+      int iTravel = 1;
+
+      if (ThumbRange(false) > 0.f)
+      {
+        ScrollBarMetrics(false, arBarY, iThumb, iTravel);
+
+        if (FGUI::INPUT.IsCursorInArea(arBarY))
+        {
+          SetCursor(CURSOR_STYLE::HAND);
+        }
+      }
+
+      if (ThumbRange(true) > 0.f)
+      {
+        ScrollBarMetrics(true, arBarX, iThumb, iTravel);
+
+        if (FGUI::INPUT.IsCursorInArea(arBarX))
+        {
+          SetCursor(CURSOR_STYLE::HAND);
+        }
+      }
+    }
+
     if (!m_bScrollBarState)
     {
+      const bool bSlide = Slides();
       const float flMaxY = ScrollMax(false);
       const float flMaxX = ScrollMax(true);
       FGUI::AREA arPanel = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
@@ -891,40 +1748,56 @@ namespace FGUI
         {
           if (bSideways && flMaxX > 0.f)
           {
-            m_scrollX.Nudge(static_cast<float>(-iWheel * 36), flMaxX);
+            m_pScrollX.Nudge(static_cast<float>(-iWheel * MotionStep(true)), flMaxX);
           }
           else if (flMaxY > 0.f)
           {
-            m_scroll.Nudge(static_cast<float>(-iWheel * 36), flMaxY);
+            m_pScroll.Nudge(static_cast<float>(-iWheel * MotionStep(false)), flMaxY);
           }
         }
 
-        SScrollCue cues[4] = {};
-        const int iCueCount = BuildScrollCues(cues);
+        SScrollCue prgCues[4] = {};
+        const int iCueCount = BuildScrollCues(prgCues);
 
         for (int iCue = 0; iCue < iCueCount; ++iCue)
         {
-          if (cues[iCue].m_flAmount <= 0.01f || !FGUI::INPUT.IsCursorInArea({cues[iCue].m_iX, cues[iCue].m_iY, cues[iCue].m_iWidth, cues[iCue].m_iHeight}))
+          if (prgCues[iCue].m_flAmount <= 0.01f || !FGUI::INPUT.IsCursorInArea({prgCues[iCue].m_iX, prgCues[iCue].m_iY, prgCues[iCue].m_iWidth, prgCues[iCue].m_iHeight}))
           {
             continue;
           }
 
-          const int iSteps = m_hold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+          SetCursor(CURSOR_STYLE::HAND);
 
-          if (iSteps == 0)
+          float flStep = 0.f;
+
+          if (bSlide)
           {
-            break;
-          }
+            if (!FGUI::INPUT.IsKeyPressed(MOUSE_1))
+            {
+              break;
+            }
 
-          const float flStep = static_cast<float>((cues[iCue].m_bTowardEnd ? iSteps : -iSteps) * 36);
-
-          if (cues[iCue].m_bHorizontal)
-          {
-            m_scrollX.Nudge(flStep, flMaxX);
+            flStep = prgCues[iCue].m_bTowardEnd ? static_cast<float>(MotionStep(prgCues[iCue].m_bHorizontal)) : -static_cast<float>(MotionStep(prgCues[iCue].m_bHorizontal));
           }
           else
           {
-            m_scroll.Nudge(flStep, flMaxY);
+            const int iSteps = m_pHold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+
+            if (iSteps == 0)
+            {
+              break;
+            }
+
+            flStep = static_cast<float>((prgCues[iCue].m_bTowardEnd ? iSteps : -iSteps) * MotionStep(prgCues[iCue].m_bHorizontal));
+          }
+
+          if (prgCues[iCue].m_bHorizontal)
+          {
+            m_pScrollX.Nudge(flStep, flMaxX);
+          }
+          else
+          {
+            m_pScroll.Nudge(flStep, flMaxY);
           }
 
           break;
@@ -933,27 +1806,29 @@ namespace FGUI
 
       if (flMaxY <= 0.f)
       {
-        m_scroll.Snap(0.f, 0.f);
+        m_pScroll.Snap(0.f, 0.f);
       }
-      else if (m_scroll.Target() > flMaxY)
+      else if (m_pScroll.Target() > flMaxY)
       {
-        m_scroll.SetTarget(flMaxY, flMaxY);
+        m_pScroll.SetTarget(flMaxY, flMaxY);
       }
 
       if (flMaxX <= 0.f)
       {
-        m_scrollX.Snap(0.f, 0.f);
+        m_pScrollX.Snap(0.f, 0.f);
       }
-      else if (m_scrollX.Target() > flMaxX)
+      else if (m_pScrollX.Target() > flMaxX)
       {
-        m_scrollX.SetTarget(flMaxX, flMaxX);
+        m_pScrollX.SetTarget(flMaxX, flMaxX);
       }
 
-      m_scroll.Update();
-      m_scrollX.Update();
-      m_iWidgetScrollOffset = static_cast<int>(std::lround(m_scroll.Offset()));
-      m_iWidgetScrollOffsetX = static_cast<int>(std::lround(m_scrollX.Offset()));
+      m_pScroll.Update(true);
+      m_pScrollX.Update(true);
+      m_iWidgetScrollOffset = static_cast<int>(std::lround(m_pScroll.Offset()));
+      m_iWidgetScrollOffsetX = static_cast<int>(std::lround(m_pScrollX.Offset()));
     }
+
+    EaseCues();
   }
 
   void CContainer::Input()

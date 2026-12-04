@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "animation.hpp"
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -60,26 +62,34 @@ namespace FGUI
     }
 
     // Keeps chasing a moving target, so a dragged thumb eases instead of jumping.
-    void Follow(float target, float maxOffset)
+    void Follow(float target, float maxOffset, bool play)
     {
       target = std::clamp(target, 0.f, std::max(0.f, maxOffset));
       m_flTarget = target;
 
-      const unsigned long long ullNow = ::GetTickCount64();
-      float flDt = m_ullFollow == 0 ? 16.f : static_cast<float>(ullNow - m_ullFollow);
-      m_ullFollow = ullNow;
-
-      if (flDt > 48.f)
-      {
-        flDt = 48.f;
-      }
-
-      const float flBlend = 1.f - std::exp(-flDt / 80.f);
-      m_flOffset += (m_flTarget - m_flOffset) * flBlend;
-
-      if (std::fabs(m_flOffset - m_flTarget) < 0.5f)
+      if (!play || !ANIM.GetEase())
       {
         m_flOffset = m_flTarget;
+        m_bAnimating = false;
+        return;
+      }
+
+      const unsigned long long ullNow = ::GetTickCount64();
+      float flDelta = m_ullFollow == 0 ? 16.f : static_cast<float>(ullNow - m_ullFollow);
+      m_ullFollow = ullNow;
+
+      if (flDelta > 48.f)
+      {
+        flDelta = 48.f;
+      }
+
+      const float flTau = std::max(1.f, static_cast<float>(ANIM.GetSpeed()) * (80.f / 180.f));
+      const float flBlend = 1.f - std::exp(-flDelta / flTau);
+      m_flOffset += (target - m_flOffset) * flBlend;
+
+      if (std::fabs(m_flOffset - target) < 0.5f)
+      {
+        m_flOffset = target;
       }
 
       m_bAnimating = false;
@@ -103,25 +113,32 @@ namespace FGUI
       m_bAnimating = true;
     }
 
-    void Update()
+    void Update(bool play)
     {
-      if (!m_bAnimating)
-      {
-        return;
-      }
-
-      const float flElapsed = static_cast<float>(::GetTickCount64() - m_ullStart);
-      float flT = flElapsed / 180.f;
-
-      if (flT >= 1.f)
+      if (!play || !ANIM.GetEase())
       {
         m_flOffset = m_flTarget;
         m_bAnimating = false;
         return;
       }
 
-      flT = flT * flT * (3.f - 2.f * flT);
-      m_flOffset = m_flFrom + (m_flTarget - m_flFrom) * flT;
+      if (!m_bAnimating)
+      {
+        return;
+      }
+
+      const float flElapsed = static_cast<float>(::GetTickCount64() - m_ullStart);
+      float flProgress = flElapsed / static_cast<float>(ANIM.GetSpeed());
+
+      if (flProgress >= 1.f)
+      {
+        m_flOffset = m_flTarget;
+        m_bAnimating = false;
+        return;
+      }
+
+      flProgress = flProgress * flProgress * (3.f - 2.f * flProgress);
+      m_flOffset = m_flFrom + (m_flTarget - m_flFrom) * flProgress;
     }
 
     float Offset() const

@@ -25,6 +25,8 @@ namespace FGUI
     m_bIsDraggingThumb = false;
     m_prgpEntries = {};
     m_strTooltip = "";
+    SetAnimationSupport(ANIMATION::SCROLL);
+    SetAnimationType(ANIMATION::SCROLL);
     m_nType = static_cast<int>(WIDGET_TYPE::LISTBOX);
     m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::CLICKABLE) | static_cast<int>(WIDGET_FLAG::SAVABLE);
   }
@@ -98,7 +100,7 @@ namespace FGUI
     // listbox label
     FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
 
-    const float flOffset = m_scroll.Offset();
+    const float flOffset = m_pScroll.Offset();
     FGUI::RENDER.PushClip(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 1, m_dmSize.m_iWidth - 2, m_dmSize.m_iHeight - 2);
 
     for (int iEntry = 0; iEntry < iCount; iEntry++)
@@ -237,18 +239,18 @@ namespace FGUI
 
     if (m_bIsDraggingThumb)
     {
-      m_scroll.Follow(flTarget, flMaxScroll);
+      m_pScroll.Follow(flTarget, flMaxScroll, UsesAnimation(ANIMATION::SCROLL));
     }
     else if (bWasDragging)
     {
-      m_scroll.Retarget(flTarget, flMaxScroll);
+      m_pScroll.Retarget(flTarget, flMaxScroll);
     }
     else
     {
-      m_scroll.SetTarget(flTarget, flMaxScroll);
+      m_pScroll.SetTarget(flTarget, flMaxScroll);
     }
 
-    m_scroll.Update();
+    m_pScroll.Update(UsesAnimation(ANIMATION::SCROLL));
 
     // stop scrolling if another widget is being focused
     if (const auto pContainer = GetParentContainer())

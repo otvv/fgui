@@ -70,8 +70,10 @@ namespace FGUI
     FGUI::AREA TabBounds(std::size_t index);
 
     int m_iEntrySpacing;
-    CEaseScroll m_scroll;
-    CHoldRepeat m_hold;
+    CEaseScroll m_pScroll;
+    CHoldRepeat m_pHold;
+    CFade m_pFadeStart;
+    CFade m_pFadeEnd;
     std::size_t m_ullSelectedEntry;
     std::vector<std::string> m_prgpTabButtons;
     int m_nStyle;

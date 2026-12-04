@@ -20,6 +20,8 @@ namespace FGUI
     m_prgpTabButtons = {};
     m_strTooltip = "";
     m_nStyle = static_cast<int>(TAB_STYLE::HORIZONTAL);
+    SetAnimationSupport(ANIMATION::FADE | ANIMATION::SCROLL);
+    SetAnimationType(ANIMATION::FADE | ANIMATION::SCROLL);
     m_nType = static_cast<int>(WIDGET_TYPE::TABPANEL);
     m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::CLICKABLE);
   }
@@ -82,11 +84,11 @@ namespace FGUI
 
       if (bHorizontal)
       {
-        ptOrigin.m_iX = iOverflow > 0 ? ptParent.m_iX - static_cast<int>(m_scroll.Offset()) : ptParent.m_iX + (iRoom - iSpan) / 2;
+        ptOrigin.m_iX = iOverflow > 0 ? ptParent.m_iX - static_cast<int>(m_pScroll.Offset()) : ptParent.m_iX + (iRoom - iSpan) / 2;
       }
       else if (iOverflow > 0)
       {
-        ptOrigin.m_iY = ptParent.m_iY - static_cast<int>(m_scroll.Offset());
+        ptOrigin.m_iY = ptParent.m_iY - static_cast<int>(m_pScroll.Offset());
       }
       else
       {
@@ -155,8 +157,8 @@ namespace FGUI
     {
       constexpr int kCue = 26;
       const FGUI::POINT ptParent = pParent->GetAbsolutePosition();
-      const float flStart = std::min(m_scroll.Target() / static_cast<float>(m_iEntrySpacing), 1.f);
-      const float flEnd = std::min((flMax - m_scroll.Target()) / static_cast<float>(m_iEntrySpacing), 1.f);
+      const float flStart = m_pFadeStart.Value();
+      const float flEnd = m_pFadeEnd.Value();
 
       if (bHorizontal)
       {
@@ -191,7 +193,7 @@ namespace FGUI
 
     if (flMax <= 0.f)
     {
-      m_scroll.Snap(0.f, 0.f);
+      m_pScroll.Snap(0.f, 0.f);
     }
     else if (pParent)
     {
@@ -204,31 +206,48 @@ namespace FGUI
 
         if (iWheel != 0)
         {
-          m_scroll.Nudge(static_cast<float>(-iWheel * m_iEntrySpacing), flMax);
+          m_pScroll.Nudge(static_cast<float>(-iWheel * m_iEntrySpacing), flMax);
         }
 
         constexpr int kCue = 26;
         FGUI::AREA arStart = bHorizontal ? FGUI::AREA{ptParent.m_iX, arStrip.m_iTop, kCue, arStrip.m_iBottom} : FGUI::AREA{arStrip.m_iLeft, ptParent.m_iY, arStrip.m_iRight, kCue};
         FGUI::AREA arEnd = bHorizontal ? FGUI::AREA{ptParent.m_iX + pParent->GetSize().m_iWidth - kCue, arStrip.m_iTop, kCue, arStrip.m_iBottom} : FGUI::AREA{arStrip.m_iLeft, ptParent.m_iY + pParent->GetSize().m_iHeight - kCue, arStrip.m_iRight, kCue};
-        const bool bStart = m_scroll.Target() > 1.f && FGUI::INPUT.IsCursorInArea(arStart);
-        const bool bEnd = m_scroll.Target() < flMax - 1.f && FGUI::INPUT.IsCursorInArea(arEnd);
+        const bool bStart = m_pScroll.Target() > 1.f && FGUI::INPUT.IsCursorInArea(arStart);
+        const bool bEnd = m_pScroll.Target() < flMax - 1.f && FGUI::INPUT.IsCursorInArea(arEnd);
 
         if (bStart || bEnd)
         {
-          const int iSteps = m_hold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
+          if (const auto pContainer = GetParentContainer())
+          {
+            pContainer->SetCursor(CURSOR_STYLE::HAND);
+          }
+
+          const int iSteps = m_pHold.Steps(FGUI::INPUT.IsKeyPressed(MOUSE_1), FGUI::INPUT.IsKeyHeld(MOUSE_1));
 
           if (iSteps != 0)
           {
-            m_scroll.Nudge(static_cast<float>((bEnd ? iSteps : -iSteps) * m_iEntrySpacing), flMax);
+            m_pScroll.Nudge(static_cast<float>((bEnd ? iSteps : -iSteps) * m_iEntrySpacing), flMax);
           }
 
-          m_scroll.Update();
+          m_pScroll.Update(UsesAnimation(ANIMATION::SCROLL));
+          const float flStart = flMax > 0.f ? std::min(m_pScroll.Offset() / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+          const float flEnd = flMax > 0.f ? std::min((flMax - m_pScroll.Offset()) / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+          const bool bFade = UsesAnimation(ANIMATION::FADE);
+          m_pFadeStart.Toward(flStart, bFade);
+          m_pFadeEnd.Toward(flEnd, bFade);
           return;
         }
       }
     }
 
-    m_scroll.Update();
+    m_pScroll.Update(UsesAnimation(ANIMATION::SCROLL));
+    {
+      const float flStart = flMax > 0.f ? std::min(m_pScroll.Offset() / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+      const float flEnd = flMax > 0.f ? std::min((flMax - m_pScroll.Offset()) / static_cast<float>(m_iEntrySpacing), 1.f) : 0.f;
+      const bool bFade = UsesAnimation(ANIMATION::FADE);
+      m_pFadeStart.Toward(flStart, bFade);
+      m_pFadeEnd.Toward(flEnd, bFade);
+    }
 
     for (std::size_t i = 0; i < m_prgpTabButtons.size(); i++)
     {
