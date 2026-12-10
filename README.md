@@ -13,6 +13,7 @@ A object-oriented gui framework written in **C++**. This framework is mainly aim
 
 	* Built-in Direct3D 12 renderer and Win32 input.
 	* Experimental backdrop blur support for both window Container and GroupBoxes. (BeginFrame screenshots the frame behind FGUI and uses that image.)
+	* A public color scheme in FGUI/config.hpp. Change the m_clr* fields there, or assign FGUI::CONFIG at runtime.
 	* Advanced scrolling support. (Containers, GroupBoxes, ComboBoxes, MultiBoxes, ListBoxes and TabPanels).
 	* Auto placement. Widgets stack vertically. Position() keeps a manual spot. Group boxes tile across the window and resize, wrapping onto the next row, so four of them form a square. Flow(HORIZONTAL) uses that same wrap on any widget.
 	* Added more functionality to labels and buttons such as the ability to navigate to parts of the menu with another widget. (See HREF.)
@@ -47,6 +48,21 @@ ui.Widget(enabled).Title("Enabled").Font("Tahoma", 12).State(true).SpawnIn(gener
 ui.Widget(amount).Title("Amount").Font("Tahoma", 12).Range(0.f, 100.f).Value(35.f).SpawnIn(general, false);
 ui.Widget(apply).Title("Apply").Font("Tahoma", 12, true).SpawnIn(general, false);
 ```
+
+The color scheme lives in FGUI/config.hpp. Edit the defaults in that file, or set them from your own code. You do not need to open theme.hpp.
+
+```cpp
+FGUI::CONFIG.m_clrAccent = {106, 160, 246};
+FGUI::CONFIG.m_clrWindow = {35, 35, 35};
+FGUI::CONFIG.m_clrGroup = {42, 42, 42};
+FGUI::CONFIG.m_clrField = {28, 28, 28};
+FGUI::CONFIG.m_clrButton = {52, 52, 52};
+FGUI::CONFIG.m_clrBorder = {70, 70, 70};
+FGUI::CONFIG.m_clrText = {230, 230, 230};
+FGUI::CONFIG.m_clrBackground = {25, 25, 25};
+```
+
+Accent is the highlight (checkboxes, sliders, scroll thumbs, selections). Window and group are the panel fills; they are drawn over the backdrop blur, so a lower alpha on those colors lets more of the blur through. Field, button, border, and text cover the controls. Background is the clear color behind the menu.
 
 You can use FGUI without the game source. Externally, it is an overlay: Initialize(width, height, title) creates FGUI's own window, and you place that window over the game. Internally, your module runs inside the game and a hook drives both input and drawing. Hook IDXGISwapChain::Present and the game's window procedure. Present is the render call. The window procedure is the input call. Mouse buttons and keys still come from GetAsyncKeyState inside PullInput. The wheel does not, so the hooked procedure forwards it.
 
