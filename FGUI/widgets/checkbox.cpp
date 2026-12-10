@@ -40,9 +40,8 @@ namespace FGUI
     FGUI::AREA arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
 
     const bool hot = status == FGUI::WIDGET_STATUS::HOVERED;
-    FGUI::STYLE.DropShadow(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight - 2, arWidgetRegion.m_iBottom - 2, 4, 4);
-    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, (arWidgetRegion.m_iRight - 2), (arWidgetRegion.m_iBottom - 2), 4, hot ? FGUI::STYLE.Accent() : FGUI::STYLE.Border());
-    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 1, (arWidgetRegion.m_iRight - 4), (arWidgetRegion.m_iBottom - 4), 3, m_bIsChecked ? FGUI::STYLE.Accent() : FGUI::STYLE.Field(), false, true);
+    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, (arWidgetRegion.m_iRight - 2), (arWidgetRegion.m_iBottom - 2), hot ? FGUI::STYLE.Accent() : FGUI::STYLE.Border());
+    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 1, (arWidgetRegion.m_iRight - 4), (arWidgetRegion.m_iBottom - 4), m_bIsChecked ? FGUI::STYLE.Accent() : FGUI::STYLE.Field());
 
     // checkbox label
     FGUI::RENDER.Text(arWidgetRegion.m_iLeft + (arWidgetRegion.m_iRight + 5), arWidgetRegion.m_iTop, m_anyFont, FGUI::STYLE.Text(), m_strTitle);

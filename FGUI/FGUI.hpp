@@ -2,6 +2,8 @@
 // FGUI - feature rich graphical user interface
 //
 
+#include "config.hpp"
+
 #ifdef FGUI_IMPLEMENTATION
 
 // internal

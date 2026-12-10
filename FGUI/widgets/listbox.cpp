@@ -123,13 +123,11 @@ namespace FGUI
         iEdge = (bFirst && bLast) ? 6 : bFirst ? 4 : bLast ? 5 : iEdge;
       }
 
-      const int iCorners = iEdge == 1 ? 1 : iEdge == 2 ? 2 : iEdge == 4 ? 4 : iEdge == 5 ? 5 : iEdge == 6 ? 6 : 0;
-      const int iRadius = iEdge == 0 ? 0 : 8;
       const bool bHot = FGUI::INPUT.IsCursorInArea(arEntryRegion);
 
       if (bHot && m_ullSelectedEntry != i)
       {
-        FGUI::RENDER.RoundedRectangle(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, iRadius, FGUI::STYLE.SurfaceRaised(), true, iRadius > 0, iCorners);
+        FGUI::RENDER.Rectangle(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, FGUI::STYLE.SurfaceRaised());
       }
       else if (m_ullSelectedEntry != i && !bLast)
       {
@@ -167,8 +165,12 @@ namespace FGUI
       const int iTravel = iTrackH - iThumbH;
       const int iThumbY = iTrackY + (iMaxScroll > 0 ? iTravel * m_iScrollThumbPosition / iMaxScroll : 0);
       FGUI::AREA arThumb = {iTrackX + 1, iThumbY, iTrackW - 2, iThumbH};
-      FGUI::RENDER.RoundedRectangle(iTrackX, iTrackY, iTrackW, iTrackH, 4, FGUI::STYLE.Track());
-      FGUI::RENDER.RoundedRectangle(arThumb.m_iLeft, arThumb.m_iTop, arThumb.m_iRight, arThumb.m_iBottom, 3, FGUI::STYLE.Accent(), false, true);
+      FGUI::RENDER.Rectangle(iTrackX, iTrackY, iTrackW, iTrackH, FGUI::STYLE.Track());
+      FGUI::RENDER.Outline(iTrackX, iTrackY, iTrackW, iTrackH, FGUI::STYLE.Border());
+      const FGUI::COLOR clrHi = FGUI::STYLE.Accent();
+      const FGUI::COLOR clrLo = {static_cast<std::uint8_t>(clrHi.m_ucRed * 0.55f), static_cast<std::uint8_t>(clrHi.m_ucGreen * 0.55f), static_cast<std::uint8_t>(clrHi.m_ucBlue * 0.55f), clrHi.m_ucAlpha};
+      FGUI::RENDER.Gradient(arThumb.m_iLeft, arThumb.m_iTop, arThumb.m_iRight, arThumb.m_iBottom, clrHi, clrLo, false);
+      FGUI::RENDER.Outline(arThumb.m_iLeft, arThumb.m_iTop, arThumb.m_iRight, arThumb.m_iBottom, FGUI::STYLE.Hairline());
     }
 
     IGNORE_ARGS(status);

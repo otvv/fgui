@@ -60,24 +60,22 @@ namespace FGUI
 
     // slider body, same field fill and outline as the other controls
     const int iTrackY = arWidgetRegion.m_iTop - 2;
-    FGUI::STYLE.DropShadow(arWidgetRegion.m_iLeft, iTrackY, arWidgetRegion.m_iRight, 6, 3, 4);
-    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft, iTrackY, arWidgetRegion.m_iRight, 6, 3, FGUI::STYLE.Border());
-    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft + 1, iTrackY + 1, arWidgetRegion.m_iRight - 2, 4, 2, FGUI::STYLE.Field(), false, true);
+    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, iTrackY, arWidgetRegion.m_iRight, 6, FGUI::STYLE.Border());
+    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 1, iTrackY + 1, arWidgetRegion.m_iRight - 2, 4, FGUI::STYLE.Field());
     if (flLocation > 2.f)
     {
-      FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft + 1, iTrackY + 1, static_cast<int>(flLocation) - 2, 4, 2, FGUI::STYLE.Accent(), false, true);
+      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 1, iTrackY + 1, static_cast<int>(flLocation) - 2, 4, FGUI::STYLE.Accent());
     }
 
     // slider thumb
-    FGUI::STYLE.DropShadow((arWidgetRegion.m_iLeft + static_cast<int>(flLocation)) - 2, arWidgetRegion.m_iTop - 3, 10, 10, 5, 4);
-    FGUI::RENDER.RoundedRectangle((arWidgetRegion.m_iLeft + flLocation) - 2, (arWidgetRegion.m_iTop - 3), 10, 10, 5, FGUI::STYLE.Text(), false, true);
+    FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + static_cast<int>(flLocation)) - 2, (arWidgetRegion.m_iTop - 3), 10, 10, FGUI::STYLE.Text());
 
     // slider label & value
     const std::string strValue = std::to_string(static_cast<int>(m_flValue)) + (m_strPrefix.length() > 0 ? " " + m_strPrefix : "");
     const int iValueX = (arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) - dmValueTextSize.m_iWidth;
     const int iValueY = (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 7;
     FGUI::RENDER.Text(arWidgetRegion.m_iLeft, iValueY, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
-    FGUI::RENDER.RoundedRectangle(iValueX - 6, iValueY - 1, dmValueTextSize.m_iWidth + 12, dmValueTextSize.m_iHeight + 2, 4, FGUI::STYLE.Surface());
+    FGUI::RENDER.Rectangle(iValueX - 6, iValueY - 1, dmValueTextSize.m_iWidth + 12, dmValueTextSize.m_iHeight + 2, FGUI::STYLE.Surface());
     FGUI::RENDER.Text(iValueX, iValueY, m_anyFont, FGUI::STYLE.SoftAccent(), strValue);
 
     IGNORE_ARGS(status);

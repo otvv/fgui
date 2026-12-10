@@ -162,7 +162,6 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     float3 rgb = input.color.rgb;
     bool glass = mode > 1.5;
-    bool shimmer = (mode > 0.5 && mode < 1.5) || mode > 2.5;
 
     if (glass)
     {
@@ -173,14 +172,6 @@ float4 PSMain(VSOut input) : SV_TARGET
         rgb = lerp(rgb * 1.18, rgb * 0.72, saturate(y));
         rgb += lip * 0.34 + wash * 0.12;
         rgb *= lerp(1.0, 0.82, belly);
-    }
-
-    if (shimmer)
-    {
-        float diag = input.local.x * 0.72 + input.local.y * 0.28;
-        float sweep = frac(diag - g_time * 0.16);
-        float band = smoothstep(0.40, 0.50, sweep) * smoothstep(0.62, 0.50, sweep);
-        rgb += band * 0.28;
     }
 
     return float4(rgb, alpha);
@@ -1861,7 +1852,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     }
   }
 
-  void CRenderer::RoundedRectangle(int x, int y, int width, int height, int radius, COLOR color, bool shimmer, bool glass, int corners)
+  void CRenderer::RoundedRectangle(int x, int y, int width, int height, int radius, COLOR color, bool glass, int corners)
   {
     if (!m_impl || !m_impl->inFrame || width <= 0 || height <= 0)
     {
@@ -1870,11 +1861,11 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     m_impl->UploadDirty();
     m_impl->UseSrv(0);
-    const float mode = (shimmer ? 1.f : 0.f) + (glass ? 2.f : 0.f) + static_cast<float>(corners) * 10.f;
+    const float mode = (glass ? 2.f : 0.f) + static_cast<float>(corners) * 10.f;
     m_impl->Quad(static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), 0.f, 0.f, 1.f, 1.f, PackColor(color), static_cast<float>(radius), mode);
   }
 
-  void CRenderer::BlurredRectangle(int x, int y, int width, int height, int radius, COLOR tint)
+  void CRenderer::RoundedBlurredRectangle(int x, int y, int width, int height, int radius, COLOR tint)
   {
     if (!m_impl || !m_impl->inFrame || width <= 0 || height <= 0)
     {
@@ -1884,7 +1875,14 @@ float4 PSMain(VSOut input) : SV_TARGET
     m_impl->CaptureScene();
     if (!m_impl->scene)
     {
-      RoundedRectangle(x, y, width, height, radius, tint, false, true);
+      if (radius > 0)
+      {
+        RoundedRectangle(x, y, width, height, radius, tint, true);
+      }
+      else
+      {
+        Rectangle(x, y, width, height, tint);
+      }
       return;
     }
 
@@ -1892,7 +1890,12 @@ float4 PSMain(VSOut input) : SV_TARGET
     m_impl->Quad(static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), 0.f, 0.f, 1.f, 1.f, PackColor(tint), static_cast<float>(radius), 4.f);
   }
 
-  void CRenderer::RoundedGradient(int x, int y, int width, int height, int radius, COLOR first, COLOR second, bool horizontal, bool shimmer, bool glass, int corners)
+  void CRenderer::BlurredRectangle(int x, int y, int width, int height, COLOR tint)
+  {
+    RoundedBlurredRectangle(x, y, width, height, 0, tint);
+  }
+
+  void CRenderer::RoundedGradient(int x, int y, int width, int height, int radius, COLOR first, COLOR second, bool horizontal, bool glass, int corners)
   {
     if (!m_impl || !m_impl->inFrame || width <= 0 || height <= 0)
     {
@@ -1901,17 +1904,17 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     const std::uint32_t a = PackColor(first);
     const std::uint32_t b = PackColor(second);
-    const float shimmerValue = (shimmer ? 1.f : 0.f) + (glass ? 2.f : 0.f) + static_cast<float>(corners) * 10.f;
+    const float mode = (glass ? 2.f : 0.f) + static_cast<float>(corners) * 10.f;
     m_impl->UploadDirty();
     m_impl->UseSrv(0);
 
     if (horizontal)
     {
-      m_impl->ColoredQuad(static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), a, b, b, a, static_cast<float>(radius), shimmerValue);
+      m_impl->ColoredQuad(static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), a, b, b, a, static_cast<float>(radius), mode);
     }
     else
     {
-      m_impl->ColoredQuad(static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), a, a, b, b, static_cast<float>(radius), shimmerValue);
+      m_impl->ColoredQuad(static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), a, a, b, b, static_cast<float>(radius), mode);
     }
   }
 

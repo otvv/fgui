@@ -240,9 +240,8 @@ namespace FGUI
     }
 
     // color picker button body
-    FGUI::STYLE.DropShadow(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + 2, m_dmSize.m_iWidth, m_dmSize.m_iHeight - 2, 4, 4);
-    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + 2, m_dmSize.m_iWidth, m_dmSize.m_iHeight - 2, 4, hot ? FGUI::STYLE.Accent() : FGUI::STYLE.Border());
-    FGUI::RENDER.RoundedRectangle(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 3, m_dmSize.m_iWidth - 2, m_dmSize.m_iHeight - 4, 3, m_clrDefault, false, true);
+    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + 2, m_dmSize.m_iWidth, m_dmSize.m_iHeight - 2, hot ? FGUI::STYLE.Accent() : FGUI::STYLE.Border());
+    FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 1, arWidgetRegion.m_iTop + 3, m_dmSize.m_iWidth - 2, m_dmSize.m_iHeight - 4, m_clrDefault);
 
     if (m_bIsOpened)
     {
@@ -283,11 +282,11 @@ namespace FGUI
 
       const int iMarkerX = popup.m_arField.m_iLeft + static_cast<int>(m_flSaturation * iFieldWidth);
       const int iMarkerY = popup.m_arField.m_iTop + static_cast<int>((1.f - m_flValue) * iFieldHeight);
-      FGUI::RENDER.RoundedRectangle(iMarkerX - 5, iMarkerY - 5, 10, 10, 5, FGUI::STYLE.Text());
-      FGUI::RENDER.RoundedRectangle(iMarkerX - 3, iMarkerY - 3, 6, 6, 3, m_clrDefault);
+      FGUI::RENDER.Rectangle(iMarkerX - 5, iMarkerY - 5, 10, 10, FGUI::STYLE.Text());
+      FGUI::RENDER.Rectangle(iMarkerX - 3, iMarkerY - 3, 6, 6, m_clrDefault);
 
       const int iHueY = popup.m_arHue.m_iTop + static_cast<int>(m_flHue * popup.m_arHue.m_iBottom);
-      FGUI::RENDER.RoundedRectangle(popup.m_arHue.m_iLeft - 1, iHueY - 3, popup.m_arHue.m_iRight + 2, 6, 2, FGUI::STYLE.Text());
+      FGUI::RENDER.Rectangle(popup.m_arHue.m_iLeft - 1, iHueY - 3, popup.m_arHue.m_iRight + 2, 6, FGUI::STYLE.Text());
 
       FGUI::RENDER.Text(popup.m_arField.m_iLeft, popup.m_arHex.m_iTop + 3, m_anyFont, m_clrDefault, "HEX");
 
@@ -299,8 +298,8 @@ namespace FGUI
       for (std::size_t i = 0; i < m_vHistory.size(); ++i)
       {
         const int iX = popup.m_arSwatches.m_iLeft + static_cast<int>(i) * (kSwatch + kSwatchGap);
-        FGUI::RENDER.RoundedRectangle(iX, popup.m_arSwatches.m_iTop, kSwatch, kSwatch, 2, FGUI::STYLE.Border());
-        FGUI::RENDER.RoundedRectangle(iX + 1, popup.m_arSwatches.m_iTop + 1, kSwatch - 2, kSwatch - 2, 2, m_vHistory[i]);
+        FGUI::RENDER.Rectangle(iX, popup.m_arSwatches.m_iTop, kSwatch, kSwatch, FGUI::STYLE.Border());
+        FGUI::RENDER.Rectangle(iX + 1, popup.m_arSwatches.m_iTop + 1, kSwatch - 2, kSwatch - 2, m_vHistory[i]);
       }
     }
 

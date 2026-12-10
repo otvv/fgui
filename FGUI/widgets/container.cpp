@@ -1109,16 +1109,17 @@ namespace FGUI
       {
         iThumbPos = iTravel;
       }
-      FGUI::RENDER.RoundedRectangle(arTrack.m_iLeft, arTrack.m_iTop, arTrack.m_iRight, arTrack.m_iBottom, 4, FGUI::STYLE.Track());
+      FGUI::RENDER.Rectangle(arTrack.m_iLeft, arTrack.m_iTop, arTrack.m_iRight, arTrack.m_iBottom, FGUI::STYLE.Track());
+      FGUI::RENDER.Outline(arTrack.m_iLeft, arTrack.m_iTop, arTrack.m_iRight, arTrack.m_iBottom, FGUI::STYLE.Border());
 
-      if (bHorizontal)
-      {
-        FGUI::RENDER.RoundedRectangle(arTrack.m_iLeft + iThumbPos, arTrack.m_iTop + 1, iThumb, arTrack.m_iBottom - 2, 3, FGUI::STYLE.Accent(), false, true);
-      }
-      else
-      {
-        FGUI::RENDER.RoundedRectangle(arTrack.m_iLeft + 1, arTrack.m_iTop + iThumbPos, arTrack.m_iRight - 2, iThumb, 3, FGUI::STYLE.Accent(), false, true);
-      }
+      const int iThumbX = bHorizontal ? arTrack.m_iLeft + iThumbPos : arTrack.m_iLeft + 1;
+      const int iThumbY = bHorizontal ? arTrack.m_iTop + 1 : arTrack.m_iTop + iThumbPos;
+      const int iThumbW = bHorizontal ? iThumb : arTrack.m_iRight - 2;
+      const int iThumbH = bHorizontal ? arTrack.m_iBottom - 2 : iThumb;
+      const FGUI::COLOR clrHi = FGUI::STYLE.Accent();
+      const FGUI::COLOR clrLo = {static_cast<std::uint8_t>(clrHi.m_ucRed * 0.55f), static_cast<std::uint8_t>(clrHi.m_ucGreen * 0.55f), static_cast<std::uint8_t>(clrHi.m_ucBlue * 0.55f), clrHi.m_ucAlpha};
+      FGUI::RENDER.Gradient(iThumbX, iThumbY, iThumbW, iThumbH, clrHi, clrLo, bHorizontal);
+      FGUI::RENDER.Outline(iThumbX, iThumbY, iThumbW, iThumbH, FGUI::STYLE.Hairline());
     }
   }
 
@@ -1210,7 +1211,10 @@ namespace FGUI
     // if the container doesn't have a parent widget, it will behave like a normal window
     if (!GetParentWidget())
     {
-      FGUI::STYLE.Panel(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, 14, false, true);
+      FGUI::COLOR clrTint = FGUI::CONFIG.m_clrWindow;
+      clrTint.m_ucAlpha = 140;
+      FGUI::RENDER.BlurredRectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, clrTint);
+      FGUI::RENDER.Outline(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, FGUI::STYLE.Border());
       FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft + 12, arWidgetRegion.m_iTop + 33, arWidgetRegion.m_iRight - 24, 2, FGUI::STYLE.Border());
 
       m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
@@ -1222,7 +1226,7 @@ namespace FGUI
         const int iTitleH = dmTitleTextSize.m_iHeight + 4;
         const int iTitleX = arWidgetRegion.m_iLeft + (arWidgetRegion.m_iRight - iTitleW) / 2;
         const int iTitleY = arWidgetRegion.m_iTop + (33 - iTitleH) / 2;
-        FGUI::RENDER.RoundedRectangle(iTitleX, iTitleY, iTitleW, iTitleH, 4, FGUI::STYLE.Surface());
+        FGUI::RENDER.Rectangle(iTitleX, iTitleY, iTitleW, iTitleH, FGUI::STYLE.Surface());
         FGUI::RENDER.Text(iTitleX + 8, iTitleY + 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
       }
 
@@ -1239,7 +1243,13 @@ namespace FGUI
       m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
       dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
 
-      FGUI::STYLE.GroupBox(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom);
+      FGUI::COLOR clrTint = FGUI::CONFIG.m_clrGroup;
+      clrTint.m_ucAlpha = 140;
+      FGUI::RENDER.BlurredRectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, clrTint);
+      FGUI::COLOR clrShade = FGUI::CONFIG.m_clrGroup;
+      clrShade.m_ucAlpha = 110;
+      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, clrShade);
+      FGUI::RENDER.Outline(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, FGUI::STYLE.Border());
     }
 
     // this will tell the container to skip focused widgets (so it can be drawned after all other widgets)
@@ -1335,7 +1345,7 @@ namespace FGUI
     {
       const int iTitleX = arWidgetRegion.m_iLeft + 12;
       const int iTitleY = arWidgetRegion.m_iTop - (dmTitleTextSize.m_iHeight / 2);
-      FGUI::RENDER.RoundedRectangle(iTitleX - 6, iTitleY - 1, dmTitleTextSize.m_iWidth + 12, dmTitleTextSize.m_iHeight + 2, 4, FGUI::STYLE.Surface());
+      FGUI::RENDER.Rectangle(iTitleX - 6, iTitleY - 1, dmTitleTextSize.m_iWidth + 12, dmTitleTextSize.m_iHeight + 2, FGUI::STYLE.Surface());
       FGUI::RENDER.Text(iTitleX, iTitleY, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
     }
 

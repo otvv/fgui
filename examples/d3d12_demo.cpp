@@ -177,8 +177,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
   while (FGUI::RENDER.PumpMessages())
   {
     PlaceBackdrop(backdrop);
-    FGUI::STYLE.SetAccent(pColor->GetColor());
-    FGUI::RENDER.BeginFrame(FGUI::STYLE.Background());
+    FGUI::CONFIG.m_clrAccent = pColor->GetColor();
+    FGUI::RENDER.BeginFrame(FGUI::CONFIG.m_clrBackground);
     pWindow->Render();
     FGUI::RENDER.EndFrame();
   }

@@ -70,13 +70,13 @@ namespace FGUI
     void Rectangle(int x, int y, int width, int height, COLOR color);
     void Outline(int x, int y, int width, int height, COLOR color);
     void Gradient(int x, int y, int width, int height, COLOR first, COLOR second, bool horizontal);
-    // Rounded panels and buttons. Shimmer is the moving highlight and only belongs on a hovered control.
-    // Glass is the static top-lit shade.
+    // Rounded panels and buttons. Glass is the static top-lit shade.
     // corners: 0 all, 1 top only, 2 bottom only. Middle rows pass a radius of 0.
-    void RoundedRectangle(int x, int y, int width, int height, int radius, COLOR color, bool shimmer = false, bool glass = false, int corners = 0);
+    void RoundedRectangle(int x, int y, int width, int height, int radius, COLOR color, bool glass = false, int corners = 0);
     // Frosted fill. Samples what has already been drawn and blurs it under a tint.
-    void BlurredRectangle(int x, int y, int width, int height, int radius, COLOR tint);
-    void RoundedGradient(int x, int y, int width, int height, int radius, COLOR first, COLOR second, bool horizontal, bool shimmer = false, bool glass = false, int corners = 0);
+    void RoundedBlurredRectangle(int x, int y, int width, int height, int radius, COLOR tint);
+    void BlurredRectangle(int x, int y, int width, int height, COLOR tint);
+    void RoundedGradient(int x, int y, int width, int height, int radius, COLOR first, COLOR second, bool horizontal, bool glass = false, int corners = 0);
     void Line(int x1, int y1, int x2, int y2, COLOR color);
     void Text(int x, int y, FONT font, COLOR color, const std::string &text);
 
