@@ -64,13 +64,29 @@ FGUI::CONFIG.m_clrBackground = {25, 25, 25};
 
 Accent is the highlight (checkboxes, sliders, scroll thumbs, selections). Window and group are the panel fills; they are drawn over the backdrop blur, so a lower alpha on those colors lets more of the blur through. Field, button, border, and text cover the controls. Background is the clear color behind the menu.
 
-You can use FGUI without the game source. Externally, it is an overlay: Initialize(width, height, title) creates FGUI's own window, and you place that window over the game. Internally, your module runs inside the game and a hook drives both input and drawing. Hook IDXGISwapChain::Present and the game's window procedure. Present is the render call. The window procedure is the input call. Mouse buttons and keys still come from GetAsyncKeyState inside PullInput. The wheel does not, so the hooked procedure forwards it.
+Define FGUI_IMPLEMENTATION in one source file. Link the fgui target.
 
-The backdrop blur screenshots the frame behind FGUI. BeginFrame takes that shot several times a second, keeps it in memory, and draws it under the widgets. The window and the group boxes blur that image. You do not pass a picture, and you do not hook Present for the blur. An external overlay and an internal module both do this, because both draw FGUI's own window over the game. Use a borderless game. Exclusive fullscreen does not capture, so the blur stays empty there. The shot is of the window under FGUI, not of the game's swap chain. A borderless Direct3D or Vulkan game can still come back black when Windows cannot print its frame.
+**External.** Hijack the game window. FGUI creates an overlay, keeps it aligned with the target, and samples that window for the backdrop blur. Exclusive fullscreen will not capture.
 
-The moving square in examples/d3d12_demo.cpp is only there so the preview has something behind the menu. It is not part of the library. On a game, the captured frame is the game.
+```cpp
+#define FGUI_IMPLEMENTATION
+#include "FGUI/FGUI.hpp"
 
-FGUI presents its own swap chain inside EndFrame. The hooked Present runs that frame, then calls the game's Present. Do not pass the game window to Initialize. That window is already presenting.
+FGUI::OVERLAY.Hijack("Game Title");
+// FGUI::OVERLAY.HijackProcess("game.exe");
+// FGUI::OVERLAY.Hijack(gameWindow);
+
+while (FGUI::RENDER.PumpMessages() && FGUI::OVERLAY.Follow())
+{
+	FGUI::RENDER.BeginFrame(FGUI::CONFIG.m_clrBackground);
+	menu->Render();
+	FGUI::RENDER.EndFrame();
+}
+
+FGUI::OVERLAY.Release();
+```
+
+**Internal.** Hook IDXGISwapChain::Present and the game's window procedure. Present is the render call. The window procedure is the input call. Mouse buttons and keys still come from GetAsyncKeyState inside PullInput. The wheel does not, so the hooked procedure forwards it. FGUI presents its own swap chain inside EndFrame. Do not pass the game window to Initialize. That window is already presenting. Call the original Present and the original window procedure after FGUI has handled the message.
 
 ```cpp
 #define FGUI_IMPLEMENTATION
@@ -92,14 +108,16 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain *swap, UINT sync, UINT fl
 		ready = true;
 	}
 
-	FGUI::RENDER.BeginFrame();
+	FGUI::RENDER.BeginFrame(FGUI::CONFIG.m_clrBackground);
 	menu->Render();
 	FGUI::RENDER.EndFrame();
 	return originalPresent(swap, sync, flags);
 }
 ```
 
-Define FGUI_IMPLEMENTATION in one source file. Link the fgui target. Call the original Present and the original window procedure after FGUI has handled the message.
+The backdrop blur screenshots the frame behind FGUI. BeginFrame takes that shot several times a second, keeps it in memory, and draws it under the widgets. The window and the group boxes blur that image. You do not pass a picture. Use a borderless game. Exclusive fullscreen does not capture, so the blur stays empty there.
+
+The moving square in examples/d3d12_demo.cpp is only there so the preview has something behind the menu. It is not part of the library. On a game, the captured frame is the game.
 
 ***
 
