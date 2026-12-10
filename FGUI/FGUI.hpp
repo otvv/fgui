@@ -14,6 +14,7 @@
 
 // misc
 #include "misc/builder.hpp"
+#include "misc/overlay.hpp"
 
 // widgets
 #include "widgets/button.hpp"

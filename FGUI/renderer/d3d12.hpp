@@ -63,6 +63,9 @@ namespace FGUI
 
     HWND Window() const;
 
+    // Window that BlurredRectangle samples. Empty uses the window under FGUI.
+    void SetBackdrop(HWND window);
+
     void CreateFont(FONT &font, const std::string &family, int size, int flags, bool bold);
     FONT BoldFont(FONT font);
     DIMENSION GetScreenSize() const;

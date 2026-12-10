@@ -299,6 +299,7 @@ float4 PSMain(VSOut input) : SV_TARGET
   struct CRenderer::Impl
   {
     HWND window = nullptr;
+    HWND backdropSource = nullptr;
     bool ownsWindow = false;
     bool inFrame = false;
     UINT width = 0;
@@ -1055,19 +1056,23 @@ float4 PSMain(VSOut input) : SV_TARGET
       return;
     }
 
-    HWND behind = ::GetWindow(window, GW_HWNDNEXT);
-    while (behind)
+    HWND behind = backdropSource;
+    if (!behind)
     {
-      if (::IsWindowVisible(behind) && !::IsIconic(behind))
+      behind = ::GetWindow(window, GW_HWNDNEXT);
+      while (behind)
       {
-        RECT bounds = {};
-        if (::GetWindowRect(behind, &bounds) && bounds.right - bounds.left > 32 && bounds.bottom - bounds.top > 32)
+        if (::IsWindowVisible(behind) && !::IsIconic(behind))
         {
-          break;
+          RECT bounds = {};
+          if (::GetWindowRect(behind, &bounds) && bounds.right - bounds.left > 32 && bounds.bottom - bounds.top > 32)
+          {
+            break;
+          }
         }
-      }
 
-      behind = ::GetWindow(behind, GW_HWNDNEXT);
+        behind = ::GetWindow(behind, GW_HWNDNEXT);
+      }
     }
 
     if (!behind)
@@ -1652,6 +1657,14 @@ float4 PSMain(VSOut input) : SV_TARGET
   HWND CRenderer::Window() const
   {
     return m_impl ? m_impl->window : nullptr;
+  }
+
+  void CRenderer::SetBackdrop(HWND window)
+  {
+    if (m_impl)
+    {
+      m_impl->backdropSource = window;
+    }
   }
 
   void CRenderer::CreateFont(FONT &font, const std::string &family, int size, int flags, bool bold)

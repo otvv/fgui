@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(fgui STATIC
   FGUI/renderer/d3d12.cpp
   FGUI/input/input.cpp
+  FGUI/misc/overlay.cpp
   FGUI/widgets/widgets.cpp
   FGUI/widgets/button.cpp
   FGUI/widgets/checkbox.cpp
