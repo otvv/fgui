@@ -21,7 +21,7 @@ A object-oriented gui framework written in **C++**. This framework is mainly aim
 	* It comes with a built-in config system. (The library is using json (https://github.com/nlohmann/json) as a file parser.)
 	* CMake support. (C++17. It builds the static library and the demo window.)
 
-You can visit the [wiki (not ready yet)](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
+You can visit the [wiki](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
 
 ![img1](resources/repo/fgui_default_layout.png)
 
