@@ -111,7 +111,7 @@ namespace FGUI
       return;
     }
 
-    m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+    const FGUI::FONT drawFont = GetAlternativeFont();
 
     const bool bHorizontal = m_nStyle == static_cast<int>(TAB_STYLE::HORIZONTAL);
     const auto pParent = GetParentWidget();
@@ -142,10 +142,10 @@ namespace FGUI
 
       FGUI::STYLE.Button(arTab.m_iLeft, arTab.m_iTop, arTab.m_iRight, arTab.m_iBottom, bHot, bSelected);
 
-      const FGUI::DIMENSION dmText = FGUI::RENDER.GetTextSize(m_anyFont, m_prgpTabButtons[i]);
+      const FGUI::DIMENSION dmText = FGUI::RENDER.GetTextSize(drawFont, m_prgpTabButtons[i]);
       const int iTextX = arTab.m_iLeft + (arTab.m_iRight - dmText.m_iWidth) / 2;
       const int iTextY = arTab.m_iTop + (arTab.m_iBottom - dmText.m_iHeight) / 2;
-      FGUI::RENDER.Text(iTextX, iTextY, m_anyFont, (bSelected || bHot) ? FGUI::STYLE.Text() : FGUI::STYLE.SoftAccent(), m_prgpTabButtons[i]);
+      FGUI::RENDER.Text(iTextX, iTextY, drawFont, (bSelected || bHot) ? FGUI::STYLE.Text() : FGUI::STYLE.TextMuted(), m_prgpTabButtons[i]);
     }
 
     if (bClipped)
@@ -256,16 +256,12 @@ namespace FGUI
         continue;
       }
 
-      if (FGUI::INPUT.IsKeyPressed(MOUSE_1))
+      if (FGUI::INPUT.IsKeyPressed(MOUSE_1) && m_ullSelectedEntry != i)
       {
         m_ullSelectedEntry = i;
-
-        if (m_ullSelectedEntry != i)
+        if (const auto pContainer = GetParentContainer())
         {
-          if (const auto pContainer = GetParentContainer())
-          {
-            pContainer->SetFocusedWidget(nullptr);
-          }
+          pContainer->SetFocusedWidget(nullptr);
         }
       }
     }

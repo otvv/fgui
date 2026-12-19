@@ -86,7 +86,7 @@ namespace FGUI
     m_pHex->SetTitle("");
     m_pHex->SetLength(7);
     m_pHex->SetStyle(FGUI::TEXTBOX_STYLE::UPPERCASE);
-    m_pHex->SetFont("Tahoma", 12, 0, true);
+    m_pHex->SetFont("Tahoma", 12, true);
     m_pHex->SetText(HexString());
     m_pHex->SetParentWidget(shared_from_this());
   }
@@ -227,6 +227,27 @@ namespace FGUI
     return {iLeft, iTop, iRight - iLeft, iBottom - iTop};
   }
 
+  bool CColorPicker::RetainsFocus() const
+  {
+    return m_bIsOpened;
+  }
+
+  bool CColorPicker::HasOpenDropdown() const
+  {
+    return m_bIsOpened;
+  }
+
+  void CColorPicker::OnFocusLost()
+  {
+    m_bIsOpened = false;
+    m_bDragField = false;
+    m_bDragHue = false;
+    if (m_pHex)
+    {
+      m_pHex->OnFocusLost();
+    }
+  }
+
   void CColorPicker::Geometry(FGUI::WIDGET_STATUS status)
   {
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
@@ -248,7 +269,7 @@ namespace FGUI
       EnsureHex();
 
       const SPopup_t popup = Popup();
-      FGUI::STYLE.Panel(popup.m_arPanel.m_iLeft, popup.m_arPanel.m_iTop, popup.m_arPanel.m_iRight, popup.m_arPanel.m_iBottom, 10, false);
+      FGUI::STYLE.Panel(popup.m_arPanel.m_iLeft, popup.m_arPanel.m_iTop, popup.m_arPanel.m_iRight, popup.m_arPanel.m_iBottom);
 
       const unsigned int uiPixel = std::max(1u, GetPixelation());
       const int iFieldWidth = std::max(1, popup.m_arField.m_iRight);
@@ -314,10 +335,14 @@ namespace FGUI
 
     if (!m_bIsOpened)
     {
-      if (pContainer && pContainer->GetFocusedWidget() == shared_from_this())
-      {
-        pContainer->SetFocusedWidget(nullptr);
-      }
+      return;
+    }
+
+    if (pContainer && pContainer->GetFocusedWidget() != shared_from_this())
+    {
+      m_bIsOpened = false;
+      m_bDragField = false;
+      m_bDragHue = false;
       return;
     }
 
@@ -368,6 +393,11 @@ namespace FGUI
 
     if (bPressed)
     {
+      if (pContainer)
+      {
+        pContainer->MarkListPopupClick();
+      }
+
       m_bDragField = FGUI::INPUT.IsCursorInArea(popup.m_arField);
       m_bDragHue = FGUI::INPUT.IsCursorInArea(popup.m_arHue);
 
@@ -427,23 +457,9 @@ namespace FGUI
       m_bAdjusted = true;
     }
 
-    if (!m_bIsOpened)
+    if (pContainer && FGUI::INPUT.IsCursorInArea(popup.m_arHex))
     {
-      if (pContainer && pContainer->GetFocusedWidget() == shared_from_this())
-      {
-        pContainer->SetFocusedWidget(nullptr);
-      }
-      return;
-    }
-
-    if (pContainer)
-    {
-      pContainer->SetFocusedWidget(shared_from_this());
-
-      if (FGUI::INPUT.IsCursorInArea(popup.m_arHex))
-      {
-        pContainer->SetCursor(CURSOR_STYLE::IBEAM);
-      }
+      pContainer->SetCursor(CURSOR_STYLE::IBEAM);
     }
 
     const bool bWasEditing = m_pHex->IsEditing();
@@ -456,48 +472,38 @@ namespace FGUI
 
   void CColorPicker::Input()
   {
-    m_bIsOpened = !m_bIsOpened;
+    if (!m_bIsOpened)
+    {
+      m_bIsOpened = true;
+    }
   }
 
   void CColorPicker::Save(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName]["red"] = m_clrDefault.m_ucRed;
-    module[strFormatedWidgetName]["green"] = m_clrDefault.m_ucGreen;
-    module[strFormatedWidgetName]["blue"] = m_clrDefault.m_ucBlue;
-    module[strFormatedWidgetName]["alpha"] = m_clrDefault.m_ucAlpha;
+    const std::string key = ConfigKey();
+    module[key]["red"] = m_clrDefault.m_ucRed;
+    module[key]["green"] = m_clrDefault.m_ucGreen;
+    module[key]["blue"] = m_clrDefault.m_ucBlue;
+    module[key]["alpha"] = m_clrDefault.m_ucAlpha;
   }
 
   void CColorPicker::Load(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget color to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_clrDefault.m_ucRed = module[strFormatedWidgetName]["red"];
-      m_clrDefault.m_ucGreen = module[strFormatedWidgetName]["green"];
-      m_clrDefault.m_ucBlue = module[strFormatedWidgetName]["blue"];
-      m_clrDefault.m_ucAlpha = module[strFormatedWidgetName]["alpha"];
+      m_clrDefault.m_ucRed = module[key]["red"];
+      m_clrDefault.m_ucGreen = module[key]["green"];
+      m_clrDefault.m_ucBlue = module[key]["blue"];
+      m_clrDefault.m_ucAlpha = module[key]["alpha"];
     }
   }
 
   void CColorPicker::Tooltip()
   {
-    if (m_strTooltip.length() > 1 && !m_bIsOpened)
+    if (!m_bIsOpened)
     {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
+      CWidgets::Tooltip();
     }
   }
 

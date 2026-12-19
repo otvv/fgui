@@ -5,30 +5,32 @@
 #ifndef FGUI_HELPERS_HH
 #define FGUI_HELPERS_HH
 
+#include "../input/keys.hpp"
+
 // This is used to supress unused variable warnings
 template <typename... T>
 inline void IGNORE_ARGS(T &&...) {}
 
-// Win32 virtual-key codes. The input system samples these with GetAsyncKeyState.
-#define MOUSE_1 1
-#define MOUSE_2 2
-#define KEY_ESCAPE 27
-#define KEY_ENTER 13
-#define KEY_BACKSPACE 8
-#define KEY_LSHIFT 160
-#define KEY_RSHIFT 161
-#define KEY_DELETE 46
-#define KEY_LEFT 37
-#define KEY_RIGHT 39
-#define KEY_LCONTROL 162
-#define KEY_RCONTROL 163
-#define KEY_A 65
-#define KEY_C 67
-#define KEY_V 86
-#define KEY_X 88
-#define KEY_Z 90
-#define KEY_HOME 36
-#define KEY_END 35
-#define KEY_SPACE 32
+// Canonical keys. Values match the Win32 virtual-key indices used by saved configs.
+#define MOUSE_1 FGUI::KeyIndex(FGUI::KEY::Mouse1)
+#define MOUSE_2 FGUI::KeyIndex(FGUI::KEY::Mouse2)
+#define KEY_ESCAPE FGUI::KeyIndex(FGUI::KEY::Escape)
+#define KEY_ENTER FGUI::KeyIndex(FGUI::KEY::Enter)
+#define KEY_BACKSPACE FGUI::KeyIndex(FGUI::KEY::Backspace)
+#define KEY_LSHIFT FGUI::KeyIndex(FGUI::KEY::LeftShift)
+#define KEY_RSHIFT FGUI::KeyIndex(FGUI::KEY::RightShift)
+#define KEY_DELETE FGUI::KeyIndex(FGUI::KEY::Delete)
+#define KEY_LEFT FGUI::KeyIndex(FGUI::KEY::Left)
+#define KEY_RIGHT FGUI::KeyIndex(FGUI::KEY::Right)
+#define KEY_LCONTROL FGUI::KeyIndex(FGUI::KEY::LeftControl)
+#define KEY_RCONTROL FGUI::KeyIndex(FGUI::KEY::RightControl)
+#define KEY_A FGUI::KeyIndex(FGUI::KEY::A)
+#define KEY_C FGUI::KeyIndex(FGUI::KEY::C)
+#define KEY_V FGUI::KeyIndex(FGUI::KEY::V)
+#define KEY_X FGUI::KeyIndex(FGUI::KEY::X)
+#define KEY_Z FGUI::KeyIndex(FGUI::KEY::Z)
+#define KEY_HOME FGUI::KeyIndex(FGUI::KEY::Home)
+#define KEY_END FGUI::KeyIndex(FGUI::KEY::End)
+#define KEY_SPACE FGUI::KeyIndex(FGUI::KEY::Space)
 
 #endif // FGUI_HELPERS_HH

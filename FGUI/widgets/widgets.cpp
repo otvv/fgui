@@ -12,6 +12,8 @@
 #include "slider.hpp"
 #include "tabpanel.hpp"
 
+#include <algorithm>
+
 namespace FGUI
 {
   CWidgets::CWidgets()
@@ -31,6 +33,10 @@ namespace FGUI
     m_pParentWidget = nullptr;
     m_pMediumWidget = nullptr;
     m_anyFont = 0;
+    m_anyAlternativeFont = 0;
+    m_uiFontSize = 12;
+    m_bFontBold = false;
+    m_iFontFlags = static_cast<int>(FONT_FLAG::NONE);
     m_dmSize = {0, 0};
     m_ptPosition = {0, 0};
   }
@@ -82,6 +88,7 @@ namespace FGUI
     m_ptPosition.m_iX = x;
     m_ptPosition.m_iY = y;
     m_bManualPosition = true;
+    InvalidateLayout();
   }
 
   bool CWidgets::IsManualPosition()
@@ -93,6 +100,7 @@ namespace FGUI
   {
     m_eFlow = flow;
     m_bFlowSet = true;
+    InvalidateLayout();
   }
 
   FGUI::LAYOUT_FLOW CWidgets::GetFlow()
@@ -160,10 +168,8 @@ namespace FGUI
 
     if (m_pParentWidget == GetWindowContainer())
     {
-      static constexpr int iContainerWindowHeaderSize = 35; // NOTE: feel free to change this
-
       ptMutablePosition.m_iX += 10;
-      ptMutablePosition.m_iY += iContainerWindowHeaderSize;
+      ptMutablePosition.m_iY += kWindowHeader;
     }
 
     return ptMutablePosition;
@@ -171,11 +177,16 @@ namespace FGUI
 
   void CWidgets::SetSize(unsigned int width, unsigned int height)
   {
+    const bool bChanged = m_dmSize.m_iWidth != static_cast<int>(width) || m_dmSize.m_iHeight != static_cast<int>(height);
     m_dmSize.m_iWidth = width;
     m_dmSize.m_iHeight = height;
     m_dmPreferred = m_dmSize;
     m_bHasPreferred = true;
     m_bManualSize = true;
+    if (bChanged)
+    {
+      InvalidateLayout();
+    }
   }
 
   void CWidgets::SetSize(FGUI::DIMENSION size)
@@ -208,9 +219,30 @@ namespace FGUI
     m_strTooltip = tooltip;
   }
 
-  std::string CWidgets::GetTooltip()
+  std::string CWidgets::ConfigKey(std::string name)
   {
-    return m_strTooltip;
+    std::replace(name.begin(), name.end(), ' ', '_');
+    return name;
+  }
+
+  std::string CWidgets::ConfigKey() const
+  {
+    return ConfigKey(m_strTitle);
+  }
+
+  void CWidgets::Tooltip()
+  {
+    if (m_strTooltip.length() <= 1)
+    {
+      return;
+    }
+
+    FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
+    FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
+
+    FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
+    FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
+                      arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
   }
 
   void CWidgets::SetFlags(int flags)
@@ -226,6 +258,11 @@ namespace FGUI
     }
 
     return false;
+  }
+
+  int CWidgets::GetFlagMask() const
+  {
+    return m_nFlags;
   }
 
   bool CWidgets::IsUnlocked()
@@ -284,14 +321,39 @@ namespace FGUI
     return m_nType;
   }
 
+  void CWidgets::SetFont(std::string family, unsigned int size, bool bold)
+  {
+    SetFont(std::move(family), size, static_cast<int>(FONT_FLAG::NONE), bold);
+  }
+
   void CWidgets::SetFont(std::string family, unsigned int size, int flags, bool bold)
   {
-    FGUI::RENDER.CreateFont(m_anyFont, family, size, flags, bold);
+    m_strFontFamily = std::move(family);
+    m_uiFontSize = size;
+    m_bFontBold = bold;
+    m_iFontFlags = flags;
+    m_anyAlternativeFont = 0;
+    FGUI::RENDER.CreateFont(m_anyFont, m_strFontFamily, static_cast<int>(m_uiFontSize), m_bFontBold, m_iFontFlags);
   }
 
   void CWidgets::SetFont(FGUI::WIDGET_FONT font)
   {
-    FGUI::RENDER.CreateFont(m_anyFont, font.m_strFamily, font.m_iSize, font.m_nFlags, font.m_bBold);
+    SetFont(font.m_strFamily, static_cast<unsigned int>(font.m_iSize), font.m_nFlags, font.m_bBold);
+  }
+
+  FONT CWidgets::GetAlternativeFont()
+  {
+    if (m_bFontBold || m_strFontFamily.empty())
+    {
+      return m_anyFont;
+    }
+
+    if (m_anyAlternativeFont == 0)
+    {
+      FGUI::RENDER.CreateFont(m_anyAlternativeFont, m_strFontFamily, static_cast<int>(m_uiFontSize), true, m_iFontFlags);
+    }
+
+    return m_anyAlternativeFont != 0 ? m_anyAlternativeFont : m_anyFont;
   }
 
   FGUI::FONT CWidgets::GetFont()
@@ -324,13 +386,40 @@ namespace FGUI
     return m_pParentWidget;
   }
 
+  void CWidgets::InvalidateLayout()
+  {
+    if (const auto pContainer = GetParentContainer())
+    {
+      pContainer->InvalidateLayout();
+    }
+  }
+
   FGUI::AREA CWidgets::InteractiveArea()
   {
     const FGUI::POINT ptPosition = GetAbsolutePosition();
     return {ptPosition.m_iX, ptPosition.m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
   }
 
+  bool CWidgets::RetainsFocus() const
+  {
+    return false;
+  }
+
+  bool CWidgets::HasOpenDropdown() const
+  {
+    return false;
+  }
+
+  void CWidgets::OnFocusLost()
+  {
+  }
+
   std::shared_ptr<FGUI::CContainer> CWidgets::GetParentContainer()
+  {
+    return std::as_const(*this).GetParentContainer();
+  }
+
+  std::shared_ptr<FGUI::CContainer> CWidgets::GetParentContainer() const
   {
     if (!m_pParentWidget || m_pParentWidget->GetType() != static_cast<int>(WIDGET_TYPE::CONTAINER))
     {

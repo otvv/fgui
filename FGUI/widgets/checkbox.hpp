@@ -50,6 +50,8 @@ namespace FGUI
     // @brief: handle widget tooltips
     void Tooltip() override;
 
+    FGUI::AREA InteractiveArea() override;
+
   private:
     bool m_bIsChecked;
     std::function<void()> m_fnctCallback;

@@ -7,7 +7,6 @@
 #include "container.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 
 namespace FGUI
 {
@@ -93,9 +92,8 @@ namespace FGUI
     m_iScrollThumbPosition = ClampScroll(m_iScrollThumbPosition, iMaxScroll);
 
     const int iRowWidth = bOverflow ? m_dmSize.m_iWidth - 16 : m_dmSize.m_iWidth;
-    const int iShown = iCount - m_iScrollThumbPosition < iVisible ? iCount - m_iScrollThumbPosition : iVisible;
 
-    FGUI::STYLE.Panel(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_dmSize.m_iWidth, m_dmSize.m_iHeight, 8, false);
+    FGUI::STYLE.Panel(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_dmSize.m_iWidth, m_dmSize.m_iHeight);
 
     // listbox label
     FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
@@ -114,15 +112,7 @@ namespace FGUI
 
       const std::size_t i = static_cast<std::size_t>(iEntry);
       FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, iRowY, iRowWidth, m_iEntrySpacing };
-      const bool bFirst = std::abs(iRowY - arWidgetRegion.m_iTop) <= 2;
       const bool bLast = std::abs((iRowY + m_iEntrySpacing) - (arWidgetRegion.m_iTop + m_dmSize.m_iHeight)) <= 2;
-      int iEdge = (bFirst && bLast) ? 3 : bFirst ? 1 : bLast ? 2 : 0;
-
-      if (bOverflow)
-      {
-        iEdge = (bFirst && bLast) ? 6 : bFirst ? 4 : bLast ? 5 : iEdge;
-      }
-
       const bool bHot = FGUI::INPUT.IsCursorInArea(arEntryRegion);
 
       if (bHot && m_ullSelectedEntry != i)
@@ -136,7 +126,7 @@ namespace FGUI
 
       if (m_ullSelectedEntry == i)
       {
-        FGUI::STYLE.Selection(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom, bHot, iEdge);
+        FGUI::STYLE.Selection(arEntryRegion.m_iLeft + 1, arEntryRegion.m_iTop, arEntryRegion.m_iRight - 2, arEntryRegion.m_iBottom);
       }
 
       FGUI::RENDER.Text((arEntryRegion.m_iLeft + 8), (arEntryRegion.m_iTop + 3), m_anyFont, FGUI::STYLE.Text(), m_prgpEntries.first[i]);
@@ -301,58 +291,53 @@ namespace FGUI
     }
 
     const int iRowWidth = bOverflow ? m_dmSize.m_iWidth - 16 : m_dmSize.m_iWidth;
-    const int iShown = iCount - m_iScrollThumbPosition < iVisible ? iCount - m_iScrollThumbPosition : iVisible;
+    const float flOffset = m_pScroll.Offset();
 
-    for (int iShownIndex = 0; iShownIndex < iShown; iShownIndex++)
+    for (int iEntry = 0; iEntry < iCount; iEntry++)
     {
-      const std::size_t i = static_cast<std::size_t>(m_iScrollThumbPosition + iShownIndex);
-      FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop + (m_iEntrySpacing * iShownIndex), iRowWidth, m_iEntrySpacing };
+      const int iRowY = arWidgetRegion.m_iTop + static_cast<int>(static_cast<float>(iEntry * m_iEntrySpacing) - flOffset);
 
-      if (FGUI::INPUT.IsCursorInArea(arEntryRegion))
+      if (iRowY + m_iEntrySpacing <= arWidgetRegion.m_iTop || iRowY >= arWidgetRegion.m_iTop + m_dmSize.m_iHeight)
+      {
+        continue;
+      }
+
+      FGUI::AREA arEntryRegion = { arWidgetRegion.m_iLeft, iRowY, iRowWidth, m_iEntrySpacing };
+
+      if (!FGUI::INPUT.IsCursorInArea(arEntryRegion))
+      {
+        continue;
+      }
+
+      const std::size_t i = static_cast<std::size_t>(iEntry);
+      if (m_ullSelectedEntry != i)
       {
         m_ullSelectedEntry = i;
+        if (m_fnctCallback)
+        {
+          m_fnctCallback();
+        }
       }
-
-      if (m_ullSelectedEntry == i && m_fnctCallback)
-      {
-        m_fnctCallback();
-      }
+      return;
     }
   }
 
   void CListBox::Save(nlohmann::json& module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName] = m_ullSelectedEntry;
+    module[ConfigKey()] = m_ullSelectedEntry;
   }
 
   void CListBox::Load(nlohmann::json& module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget selected entry to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_ullSelectedEntry = module[strFormatedWidgetName];
+      m_ullSelectedEntry = module[key];
+      if (!m_prgpEntries.first.empty() && m_ullSelectedEntry >= m_prgpEntries.first.size())
+      {
+        m_ullSelectedEntry = m_prgpEntries.first.size() - 1;
+      }
     }
   }
 
-  void CListBox::Tooltip()
-  {
-    if (m_strTooltip.length() > 1)
-    {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = { (FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10) };
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
-    }
-  }
 } // namespace FGUI

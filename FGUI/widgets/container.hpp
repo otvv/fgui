@@ -6,8 +6,8 @@
 #define FGUI_CONTAINER_HH
 
 // includes
+#include <functional>
 #include <vector>
-#include <iomanip>
 
 // library includes
 #include "widgets.hpp"
@@ -90,6 +90,9 @@ namespace FGUI
     // @brief: place children that were not given a position
     void Arrange();
 
+    // @brief: children or this container changed size/flow and need another layout pass
+    void InvalidateLayout();
+
     // @brief: sets the current Cursor style
     // @args: FGUI::CURSOR_STYLE cursor = cursor style
     void SetCursor(FGUI::CURSOR_STYLE cursor);
@@ -121,6 +124,9 @@ namespace FGUI
     // @brief: handle widget tooltips
     void Tooltip() override;
 
+    // @brief: popup widgets call this so one click is not also handled as container scroll
+    void MarkListPopupClick();
+
   protected:
 
     // @brief: handle dynamic Cursors drawing
@@ -136,13 +142,13 @@ namespace FGUI
       bool m_bTowardEnd;
       bool m_bHorizontal;
       float m_flAmount;
-      int m_iRadius;
-      int m_iCorners;
     };
 
     int ContentEdge(bool horizontal);
     float ScrollMax(bool horizontal);
     int BuildScrollCues(SScrollCue cues[4]);
+    bool FocusBlockScroll();
+    bool HasOpenListPopup();
     bool CursorOnScrollCue();
     void ApplyHoverCursor(const std::shared_ptr<FGUI::CWidgets>& widget);
 
@@ -159,13 +165,16 @@ namespace FGUI
 
     bool m_bIsOpened;
     bool m_bArranging;
+    bool m_bLayoutDirty;
+    FGUI::DIMENSION m_dmArrangedSize;
     int m_iNextSpawn;
     FGUI::LAYOUT_FLOW m_eChildFlow;
-    std::string m_strConfigName;
     int m_nCursorStyle;
     bool m_bScrollBarState;
     bool m_bDragScrollY;
     bool m_bDragScrollX;
+    bool m_bListPopupHandledClick;
+    bool m_bListPopupConsumeScrollUntilMouseUp;
     unsigned int m_uiKey;
     std::shared_ptr<FGUI::CWidgets> m_pFocusedWidget;
     bool m_bIsFocusingOnWidget;

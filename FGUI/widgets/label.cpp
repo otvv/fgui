@@ -6,16 +6,7 @@
 #include "label.hpp"
 #include "container.hpp"
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shellapi.h>
-#endif
+#include "../platform.hpp"
 
 namespace FGUI
 {
@@ -59,32 +50,35 @@ namespace FGUI
 
   void OpenBrowser(const std::string& url)
   {
-#ifdef _WIN32
-    std::string strTarget = url;
-
-    if (strTarget.rfind("www.", 0) == 0)
-    {
-      strTarget.insert(0, "https://");
-    }
-
-    const int iLength = ::MultiByteToWideChar(CP_UTF8, 0, strTarget.c_str(), -1, nullptr, 0);
-
-    if (iLength <= 0)
-    {
-      return;
-    }
-
-    std::wstring strWide(static_cast<std::size_t>(iLength), L'\0');
-    ::MultiByteToWideChar(CP_UTF8, 0, strTarget.c_str(), -1, strWide.data(), iLength);
-    ::ShellExecuteW(nullptr, L"open", strWide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#else
-    IGNORE_ARGS(url);
-#endif
+    OpenUrl(url);
   }
 
   void CLabel::SetStyle(FGUI::LABEL_STYLE style)
   {
     m_nStyle = static_cast<int>(style);
+  }
+
+  FGUI::FONT CLabel::GetLabelStyleFont()
+  {
+    switch (m_nStyle)
+    {
+    case static_cast<int>(LABEL_STYLE::SEPARATOR):
+      return GetAlternativeFont();
+    case static_cast<int>(LABEL_STYLE::LINK):
+    {
+      const int flags = m_iFontFlags | static_cast<int>(FONT_FLAG::UNDERLINE);
+      if (flags == m_iFontFlags)
+      {
+        return m_anyFont;
+      }
+
+      FGUI::FONT font = 0;
+      FGUI::RENDER.CreateFont(font, m_strFontFamily, static_cast<int>(m_uiFontSize), m_bFontBold, flags);
+      return font != 0 ? font : m_anyFont;
+    }
+    default:
+      return m_anyFont;
+    }
   }
 
   void CLabel::SetColor(FGUI::COLOR color)
@@ -111,25 +105,25 @@ namespace FGUI
   void CLabel::Geometry(FGUI::WIDGET_STATUS status)
   {
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
+    const FGUI::FONT drawFont = GetLabelStyleFont();
 
     switch (m_nStyle)
     {
     case static_cast<int>(LABEL_STYLE::COLORED):
-      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_anyFont, GetColor(), m_strTitle);
+      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, drawFont, GetColor(), m_strTitle);
       break;
     case static_cast<int>(LABEL_STYLE::LINK):
     {
       const FGUI::COLOR clrLink = {0, 0, 238};
-      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_anyFont, clrLink, m_strTitle);
-      FGUI::RENDER.Rectangle(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop + arWidgetRegion.m_iBottom) + 1, arWidgetRegion.m_iRight, 1, clrLink);
+      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, drawFont, clrLink, m_strTitle);
       break;
     }
     case static_cast<int>(LABEL_STYLE::SEPARATOR):
-      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_anyFont, FGUI::STYLE.Accent(), m_strTitle);
+      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, drawFont, FGUI::STYLE.Accent(), m_strTitle);
       FGUI::RENDER.Rectangle((arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight) + 10, arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2), 250, 1, FGUI::STYLE.Accent());
       break;
     default:
-      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
+      FGUI::RENDER.Text(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, drawFont, FGUI::STYLE.Text(), m_strTitle);
       break;
     }
 
@@ -138,7 +132,7 @@ namespace FGUI
 
   void CLabel::Update()
   {
-    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(GetLabelStyleFont(), m_strTitle);
 
     m_dmSize = {dmTitleTextSize.m_iWidth, dmTitleTextSize.m_iHeight};
   }
@@ -181,20 +175,6 @@ namespace FGUI
   void CLabel::Load(nlohmann::json &module)
   {
     IGNORE_ARGS(module);
-  }
-
-  void CLabel::Tooltip()
-  {
-    if (m_strTooltip.length() > 1)
-    {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
-    }
   }
 
 } // namespace FGUI

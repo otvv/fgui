@@ -56,6 +56,12 @@ namespace FGUI
 
     FGUI::AREA InteractiveArea() override;
 
+    bool RetainsFocus() const override;
+
+    bool HasOpenDropdown() const override;
+
+    void OnFocusLost() override;
+
   private:
     struct SPopup_t
     {

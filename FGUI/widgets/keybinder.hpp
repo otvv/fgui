@@ -61,7 +61,6 @@ namespace FGUI
     std::string m_strStatus;
     bool m_bIsGettingKey;
     bool m_bToggled;
-    FGUI::KEY_CODES m_kcCodes;
   };
 
 } // namespace FGUI

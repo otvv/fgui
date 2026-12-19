@@ -6,15 +6,8 @@
 #include "textbox.hpp"
 #include "container.hpp"
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "../internal/clock.hpp"
+#include "../platform.hpp"
 
 namespace FGUI
 {
@@ -35,7 +28,7 @@ namespace FGUI
     m_ullNextRepeat = 0;
     m_nStyle = static_cast<int>(TEXTBOX_STYLE::NORMAL);
     m_nType = static_cast<int>(WIDGET_TYPE::TEXTBOX);
-    m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::CLICKABLE) | static_cast<int>(WIDGET_FLAG::SAVABLE);
+    m_nFlags = static_cast<int>(WIDGET_FLAG::DRAWABLE) | static_cast<int>(WIDGET_FLAG::CLICKABLE) | static_cast<int>(WIDGET_FLAG::FOCUSABLE) | static_cast<int>(WIDGET_FLAG::SAVABLE);
   }
 
   void CTextBox::SetText(std::string text)
@@ -53,6 +46,22 @@ namespace FGUI
     return m_bIsGettingKey;
   }
 
+  bool CTextBox::RetainsFocus() const
+  {
+    if (const auto pContainer = GetParentContainer())
+    {
+      return pContainer->GetFocusedWidget().get() == this;
+    }
+
+    return false;
+  }
+
+  void CTextBox::OnFocusLost()
+  {
+    m_bIsGettingKey = false;
+    m_bIsTextSelected = false;
+  }
+
   void CTextBox::SetLength(unsigned int length)
   {
     m_uiLength = length;
@@ -67,14 +76,14 @@ namespace FGUI
   {
     FGUI::AREA arWidgetRegion = {GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight};
 
-    m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+    const FGUI::FONT drawFont = GetAlternativeFont();
 
-    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(drawFont, m_strTitle);
     FGUI::DIMENSION dmTypedTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strCustomText);
 
     FGUI::STYLE.FieldBox(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, status == FGUI::WIDGET_STATUS::HOVERED || m_bIsGettingKey);
 
-    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
+    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, drawFont, FGUI::STYLE.Text(), m_strTitle);
 
     const int iTextX = arWidgetRegion.m_iLeft + 10;
     const int iTextY = arWidgetRegion.m_iTop + (arWidgetRegion.m_iBottom / 2) - (dmTitleTextSize.m_iHeight / 2);
@@ -115,7 +124,7 @@ namespace FGUI
 
   std::string CTextBox::KeyText(unsigned int key) const
   {
-    return FGUI::KeyFromTable(m_ksStrings.m_strVirtualKeyCodes, key);
+    return FGUI::KeyChar(key);
   }
 
   int CTextBox::Repeat(unsigned int key, bool accelerate)
@@ -129,7 +138,7 @@ namespace FGUI
       return 0;
     }
 
-    const std::uint64_t now = ::GetTickCount64();
+    const std::uint64_t now = NowMs();
     if (FGUI::INPUT.IsKeyPressed(key))
     {
       m_uiHeldKey = key;
@@ -310,79 +319,15 @@ namespace FGUI
 
   void CTextBox::Copy() const
   {
-#ifdef _WIN32
-    if (m_strCustomText.empty())
+    if (!m_strCustomText.empty())
     {
-      return;
+      ClipboardSet(m_strCustomText);
     }
-
-    const int chars = ::MultiByteToWideChar(CP_UTF8, 0, m_strCustomText.c_str(), -1, nullptr, 0);
-    if (chars <= 0)
-    {
-      return;
-    }
-
-    HGLOBAL memory = ::GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(chars) * sizeof(wchar_t));
-    if (!memory)
-    {
-      return;
-    }
-
-    wchar_t *buffer = static_cast<wchar_t *>(::GlobalLock(memory));
-    if (!buffer)
-    {
-      ::GlobalFree(memory);
-      return;
-    }
-
-    ::MultiByteToWideChar(CP_UTF8, 0, m_strCustomText.c_str(), -1, buffer, chars);
-    ::GlobalUnlock(memory);
-
-    if (!::OpenClipboard(FGUI::RENDER.Window()))
-    {
-      ::GlobalFree(memory);
-      return;
-    }
-
-    ::EmptyClipboard();
-    if (!::SetClipboardData(CF_UNICODETEXT, memory))
-    {
-      ::GlobalFree(memory);
-    }
-    ::CloseClipboard();
-#else
-    IGNORE_ARGS(m_strCustomText);
-#endif
   }
 
   void CTextBox::Paste()
   {
-#ifdef _WIN32
-    if (!::OpenClipboard(FGUI::RENDER.Window()))
-    {
-      return;
-    }
-
-    std::string text;
-    if (HANDLE data = ::GetClipboardData(CF_UNICODETEXT))
-    {
-      if (const wchar_t *buffer = static_cast<const wchar_t *>(::GlobalLock(data)))
-      {
-        const int bytes = ::WideCharToMultiByte(CP_UTF8, 0, buffer, -1, nullptr, 0, nullptr, nullptr);
-        if (bytes > 1)
-        {
-          text.resize(static_cast<std::size_t>(bytes - 1));
-          ::WideCharToMultiByte(CP_UTF8, 0, buffer, -1, text.data(), bytes, nullptr, nullptr);
-        }
-        ::GlobalUnlock(data);
-      }
-    }
-
-    ::CloseClipboard();
-    InsertText(text);
-#else
-    return;
-#endif
+    InsertText(ClipboardGet());
   }
 
   void CTextBox::Cut()
@@ -412,6 +357,13 @@ namespace FGUI
 
   void CTextBox::Update()
   {
+    const auto pContainer = GetParentContainer();
+    if (pContainer && pContainer->GetFocusedWidget() != shared_from_this())
+    {
+      m_bIsGettingKey = false;
+      m_bIsTextSelected = false;
+    }
+
     if (m_bIsGettingKey)
     {
       const bool control = FGUI::INPUT.IsKeyHeld(KEY_LCONTROL) || FGUI::INPUT.IsKeyHeld(KEY_RCONTROL);
@@ -420,6 +372,10 @@ namespace FGUI
       {
         m_bIsGettingKey = false;
         m_bIsTextSelected = false;
+        if (pContainer && pContainer->GetFocusedWidget().get() == this)
+        {
+          pContainer->SetFocusedWidget(nullptr);
+        }
       }
       else if (control)
       {
@@ -502,21 +458,11 @@ namespace FGUI
         }
       }
     }
-
-    // stop receiving input if another widget is being focused
-    if (const auto pContainer = GetParentContainer())
-    {
-      if (pContainer->GetFocusedWidget())
-      {
-        m_bIsGettingKey = false;
-        m_bIsTextSelected = false;
-      }
-    }
   }
 
   void CTextBox::Input()
   {
-    m_bIsGettingKey = !m_bIsGettingKey;
+    m_bIsGettingKey = true;
 
     if (m_bIsGettingKey)
     {
@@ -527,37 +473,23 @@ namespace FGUI
 
   void CTextBox::Save(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName] = m_strCustomText;
+    module[ConfigKey()] = m_strCustomText;
   }
 
   void CTextBox::Load(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget text to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_strCustomText = module[strFormatedWidgetName];
+      m_strCustomText = module[key];
     }
   }
 
   void CTextBox::Tooltip()
   {
-    if (m_strTooltip.length() > 1 && !m_bIsGettingKey)
+    if (!m_bIsGettingKey)
     {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
+      CWidgets::Tooltip();
     }
   }
 

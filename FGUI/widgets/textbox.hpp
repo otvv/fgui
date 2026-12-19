@@ -37,6 +37,10 @@ namespace FGUI
     // @brief: true while the caret is active
     bool IsEditing() const;
 
+    bool RetainsFocus() const override;
+
+    void OnFocusLost() override;
+
     // @brief: set custom text length
     // @args: unsigned int length = text length (characters allowed)
     void SetLength(unsigned int length);
@@ -90,7 +94,6 @@ namespace FGUI
     unsigned int m_uiHeldKey;
     unsigned int m_uiRepeatDelay;
     std::uint64_t m_ullNextRepeat;
-    FGUI::KEY_STRINGS m_ksStrings;
   };
 
 } // namespace FGUI

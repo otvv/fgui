@@ -8,31 +8,14 @@
 // includes
 #include <cmath>
 #include <string>
-#include <string_view>
 #include <stdint.h>
 #include <algorithm>
 
 namespace FGUI
 {
-  template <std::size_t N>
-  inline std::string KeyFromTable(const std::string_view (&table)[N], unsigned int key)
-  {
-    if (static_cast<std::size_t>(key) >= N)
-    {
-      return {};
-    }
-
-    return std::string(table[key]);
-  }
-
   using POINT = struct SPoint_t
   {
     int m_iX, m_iY;
-  };
-
-  using PRECISION = struct SPrecisionPoint_t
-  {
-    float m_flX, m_flY;
   };
 
   using DIMENSION = struct SDimension_t
@@ -48,12 +31,6 @@ namespace FGUI
   using RANGE = struct SRange_t
   {
     float m_flMin, m_flMax;
-  };
-
-  using VERTEX = struct SVertex_t
-  {
-    float m_flX, m_flY, m_flZ, m_flW;
-    unsigned long m_ulColor;
   };
 
   using COLOR = struct SColor_t
@@ -158,58 +135,20 @@ namespace FGUI
     std::uint8_t m_ucRed, m_ucGreen, m_ucBlue, m_ucAlpha;
   };
 
+  // Font decoration (VGUI-style). Bold is a separate CreateFont argument. Combine flags with bitwise OR.
+  using FONT_FLAG = enum struct ESFontFlag_t : int {
+    NONE = 0,
+    ITALIC = 1 << 0,
+    UNDERLINE = 1 << 1,
+    OUTLINE = 1 << 2,
+  };
+
   using WIDGET_FONT = struct SWidgetFont_t
   {
     std::string m_strFamily;
-    int m_iSize;
-    bool m_bBold;
-    int m_nFlags;
-  };
-
-  using KEY_CODES = struct SKeyCodes_t
-  {
-    // Windows Virtual Key Codes (VK)
-    const std::string_view m_strVirtualKeyCodes[223] = { "INVALID", "MOUSE1", "MOUSE2", "", "MOUSE3", "MOUSE4", "MOUSE5", "",
-                                                        "BACKSPACE", "TAB", "", "", "", "ENTER", "", "", "SHIFT", "CONTROL", "ALT",
-                                                        "PAUSE", "CAPSLOCK", "", "", "", "", "", "", "ESC", "", "", "", "",
-                                                        "SPACE", "PAGEUP", "PAGEDOWN", "END", "HOME", "LEFT", "UP", "RIGHT",
-                                                        "DOWN", "", "", "", "", "INS", "DEL", "", "0", "1", "2", "3",
-                                                        "4", "5", "6", "7", "8", "9", "", "", "", "", "", "", "", "A",
-                                                        "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N",
-                                                        "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "LWIN",
-                                                        "RWIN", "", "", "", "NUM0", "NUM1", "NUM2", "NUM3", "NUM4", "NUM5",
-                                                        "NUM6", "NUM7", "NUM8", "NUM9", "*", "+", "_", "-", ".", "/", "F1",
-                                                        "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "SCROLL", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "LSHIFT", "RSHIFT", "LCONTROL", "RCONTROL", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", ";", "+", ",", "-", ".", "/?", "~", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "{", "\\", "}", "/" };
-  };
-
-  using KEY_STRINGS = struct SKeyStrings_t
-  {
-    // Windows Virtual Key Codes (VK)
-    const std::string_view m_strVirtualKeyCodes[223] = { "INVALID", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "0", "1", "2", "3",
-                                                        "4", "5", "6", "7", "8", "9", "", "", "", "", "", "", "", "a",
-                                                        "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n",
-                                                        "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "",
-                                                        "", "", "", "", "0", "1", "2", "3", "4", "5",
-                                                        "6", "7", "8", "9", "*", "+", "_", "-", ".", "/", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", ";", "+", ",", "-", ".", "/?", "~", "", "", "", "", "",
-                                                        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                                                        "", "", "", "", "{", "\\", "}", "/" };
+    int m_iSize = 12;
+    bool m_bBold = false;
+    int m_nFlags = static_cast<int>(FONT_FLAG::NONE);
   };
 
   using WIDGET_TYPE = enum struct ESWidgetType_t : int {
@@ -252,6 +191,10 @@ namespace FGUI
 
     // TODO: add more status flags
   };
+
+  constexpr int kWindowHeader = 35;
+  constexpr int kWindowTitleBar = 33;
+  constexpr int kWindowClipTop = 34;
 
 } // namespace FGUI
 

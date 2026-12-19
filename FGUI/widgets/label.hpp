@@ -70,10 +70,9 @@ namespace FGUI
     // @args: nlohmann::json module = json module
     void Load(nlohmann::json& module) override;
 
-    // @brief: handle widget tooltips
-    void Tooltip() override;
-
   private:
+    FGUI::FONT GetLabelStyleFont();
+
     int m_nStyle;
     bool m_bCustomColor;
     FGUI::COLOR m_clrLabel;

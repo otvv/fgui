@@ -66,39 +66,32 @@ namespace FGUI
     m_bIsChecked = !m_bIsChecked;
   }
 
+  FGUI::AREA CCheckBox::InteractiveArea()
+  {
+    const FGUI::POINT ptPosition = GetAbsolutePosition();
+    const FGUI::DIMENSION dmTitle = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+    return {ptPosition.m_iX, ptPosition.m_iY, m_dmSize.m_iWidth + dmTitle.m_iWidth + 5, m_dmSize.m_iHeight};
+  }
+
   void CCheckBox::Save(nlohmann::json& module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName] = m_bIsChecked;
+    module[ConfigKey()] = m_bIsChecked;
   }
 
   void CCheckBox::Load(nlohmann::json& module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget state to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_bIsChecked = module[strFormatedWidgetName];
+      m_bIsChecked = module[key];
     }
   }
 
   void CCheckBox::Tooltip()
   {
-    if (m_strTooltip.length() > 1 && !m_bIsChecked)
+    if (!m_bIsChecked)
     {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = { (FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10) };
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
+      CWidgets::Tooltip();
     }
   }
 

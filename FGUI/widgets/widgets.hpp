@@ -8,19 +8,17 @@
 // includes
 #include <memory>
 #include <string>
-#include <fstream>
-#include <exception>
 
 // library internal includes
 #include "../internal/definitions.hpp"
 #include "../internal/helpers.hpp"
 #include "../internal/animation.hpp"
-#include "../renderer/d3d12.hpp"
+#include "../renderer/renderer.hpp"
 #include "../input/input.hpp"
 #include "../internal/theme.hpp"
 
 // external dependencies
-#include "../dependencies/external/json.hpp"
+#include <nlohmann/json.hpp>
 
 namespace FGUI
 {
@@ -98,9 +96,6 @@ namespace FGUI
     // @args: std::string tooltio = widget brief description
     void SetTooltip(std::string tooltip);
 
-    // @brief: get the widget's current tooltip
-    std::string GetTooltip();
-
     // @brief: set the widget flags
     // @args: int flags = widget default/custom flag
     void SetFlags(int flags);
@@ -108,6 +103,9 @@ namespace FGUI
     // @brief: return true if the widget has the flag we're looking for
     // @args: FGUI::WIDGET_FLAG flag = widget flag
     bool GetFlags(FGUI::WIDGET_FLAG flags);
+
+    // @brief: current flag mask
+    int GetFlagMask() const;
 
     // @brief: checks if the widget is unlocked (can be drawned)
     bool IsUnlocked();
@@ -123,9 +121,11 @@ namespace FGUI
     // @brief: return the widget type (family)
     int GetType();
 
+    // @brief: set the default font of the widget (bold only)
+    void SetFont(std::string family, unsigned int size, bool bold);
+
     // @brief: set the default font of the widget
-    // @args: std::string family = font family name, unsigned int size = font size, int flags = font flags, bool bold = make the font bold
-    void SetFont(std::string family, unsigned int size, int flags, bool bold);
+    void SetFont(std::string family, unsigned int size, int flags = static_cast<int>(FONT_FLAG::NONE), bool bold = false);
 
     // @brief: set the default font of the widget
     // @args: FGUI::WIDGET_FONT font = widget font struct
@@ -146,9 +146,22 @@ namespace FGUI
 
     // @brief: parent when it is a container, otherwise null
     std::shared_ptr<FGUI::CContainer> GetParentContainer();
+    std::shared_ptr<FGUI::CContainer> GetParentContainer() const;
 
     // @brief: area that should block clicks to widgets underneath while this widget is focused
     virtual FGUI::AREA InteractiveArea();
+
+    // @brief: keep container focus after Input (open dropdowns, active text field, etc.)
+    virtual bool RetainsFocus() const;
+
+    // @brief: popup is open (combo/multibox list, color picker panel); blocks container scroll in ancestors
+    virtual bool HasOpenDropdown() const;
+
+    // @brief: container moved focus away from this widget
+    virtual void OnFocusLost();
+
+    // @brief: mark the parent container so it lays children out again
+    void InvalidateLayout();
 
     // @brief: auto placement writes the position without opting out of layout
     void Place(int x, int y);
@@ -160,6 +173,10 @@ namespace FGUI
     FGUI::DIMENSION PreferredSize();
 
   protected:
+    // Bold variant of the widget font when m_bFontBold is false (titles, captions).
+    FONT GetAlternativeFont();
+
+
     // @brief: populate widget geometry (draw widget)
     // @args: FGUI::WIDGET_STATUS status = widget status (HOVERED, etc)
     virtual void Geometry(FGUI::WIDGET_STATUS status) = 0;
@@ -179,7 +196,10 @@ namespace FGUI
     virtual void Load(nlohmann::json& module) = 0;
 
     // @brief: handle widget tooltips
-    virtual void Tooltip() = 0;
+    virtual void Tooltip();
+
+    std::string ConfigKey() const;
+    static std::string ConfigKey(std::string name);
 
     int m_nFlags;
     int m_nType;
@@ -198,6 +218,11 @@ namespace FGUI
     std::string m_strTooltip;
     std::string m_strTitle;
     FGUI::FONT m_anyFont;
+    FGUI::FONT m_anyAlternativeFont;
+    std::string m_strFontFamily;
+    unsigned int m_uiFontSize;
+    bool m_bFontBold;
+    int m_iFontFlags;
     FGUI::DIMENSION m_dmSize;
     FGUI::POINT m_ptPosition;
   };

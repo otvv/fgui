@@ -41,9 +41,6 @@ namespace FGUI
     // @args: nlohmann::json module = json module
     void Load(nlohmann::json& module) override;
 
-    // @brief: handle widget tooltips
-    void Tooltip() override;
-
   private:
     std::function<void()> m_fnctCallback;
   };

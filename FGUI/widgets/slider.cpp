@@ -14,7 +14,6 @@ namespace FGUI
     m_strTitle = "Slider";
     m_strPrefix = "";
     m_dmSize = {100, 2};
-    m_dmSliderThumbSize = {8, 6};
     m_flValue = 0.f;
     m_bIsDragging = false;
     m_rngBoundaries = {0.f, 0.f};
@@ -76,7 +75,7 @@ namespace FGUI
     const int iValueY = (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 7;
     FGUI::RENDER.Text(arWidgetRegion.m_iLeft, iValueY, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
     FGUI::RENDER.Rectangle(iValueX - 6, iValueY - 1, dmValueTextSize.m_iWidth + 12, dmValueTextSize.m_iHeight + 2, FGUI::STYLE.Surface());
-    FGUI::RENDER.Text(iValueX, iValueY, m_anyFont, FGUI::STYLE.SoftAccent(), strValue);
+    FGUI::RENDER.Text(iValueX, iValueY, m_anyFont, FGUI::STYLE.TextMuted(), strValue);
 
     IGNORE_ARGS(status);
   }
@@ -135,37 +134,23 @@ namespace FGUI
 
   void CSlider::Save(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName] = m_flValue;
+    module[ConfigKey()] = m_flValue;
   }
 
   void CSlider::Load(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget value to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_flValue = module[strFormatedWidgetName];
+      m_flValue = module[key];
     }
   }
 
   void CSlider::Tooltip()
   {
-    if (m_strTooltip.length() > 1 && !m_bIsDragging)
+    if (!m_bIsDragging)
     {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
+      CWidgets::Tooltip();
     }
   }
 

@@ -3,18 +3,19 @@
 //
 
 #include "config.hpp"
+#include "renderer/renderer_config.hpp"
+#include "input/input_config.hpp"
 
 #ifdef FGUI_IMPLEMENTATION
 
 // internal
 #include "internal/definitions.hpp"
 #include "internal/helpers.hpp"
-#include "renderer/d3d12.hpp"
+#include "renderer/renderer.hpp"
 #include "input/input.hpp"
 
 // misc
 #include "misc/builder.hpp"
-#include "misc/overlay.hpp"
 
 // widgets
 #include "widgets/button.hpp"

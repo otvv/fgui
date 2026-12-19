@@ -61,6 +61,12 @@ namespace FGUI
     // @brief: handle widget tooltips
     void Tooltip() override;
 
+    bool RetainsFocus() const override;
+
+    bool HasOpenDropdown() const override;
+
+    void OnFocusLost() override;
+
   private:
     bool m_bIsOpened;
     int m_iEntrySpacing;

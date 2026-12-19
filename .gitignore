@@ -1,0 +1,35 @@
+# Build trees
+/build/
+/build-*/
+/out/
+/cmake-build-*/
+/.vs/
+/.idea/
+/.vscode/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+CTestTestfile.cmake
+install_manifest.txt
+
+# Compilers and linkers
+*.obj
+*.o
+*.a
+*.lib
+*.exp
+*.ilk
+*.pdb
+*.idb
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Local config dumps from the demo or tests
+/fgui.json
+/fgui_demo.json
+/fgui_config_*.json

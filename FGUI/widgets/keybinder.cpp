@@ -58,15 +58,15 @@ namespace FGUI
   {
     FGUI::AREA arWidgetRegion = { GetAbsolutePosition().m_iX, GetAbsolutePosition().m_iY, m_dmSize.m_iWidth, m_dmSize.m_iHeight };
 
-    m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+    const FGUI::FONT drawFont = GetAlternativeFont();
 
-    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(drawFont, m_strTitle);
 
     FGUI::STYLE.FieldBox(arWidgetRegion.m_iLeft, arWidgetRegion.m_iTop, arWidgetRegion.m_iRight, arWidgetRegion.m_iBottom, status == FGUI::WIDGET_STATUS::HOVERED || m_bIsGettingKey);
 
-    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
+    FGUI::RENDER.Text(arWidgetRegion.m_iLeft, (arWidgetRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, drawFont, FGUI::STYLE.Text(), m_strTitle);
 
-    m_strStatus = m_uiKey == 0 ? "None" : FGUI::KeyFromTable(m_kcCodes.m_strVirtualKeyCodes, m_uiKey);
+    m_strStatus = m_uiKey == 0 ? "None" : FGUI::KeyLabel(m_uiKey);
 
     // keybinder current key
     FGUI::DIMENSION dmStatusTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strStatus);
@@ -96,7 +96,7 @@ namespace FGUI
           }
           else // iterate the rest of the keys
           {
-            m_strStatus = FGUI::KeyFromTable(m_kcCodes.m_strVirtualKeyCodes, static_cast<unsigned int>(key));
+            m_strStatus = FGUI::KeyLabel(static_cast<unsigned int>(key));
 
             // set key
             m_uiKey = key;
@@ -125,24 +125,16 @@ namespace FGUI
 
   void CKeyBinder::Save(nlohmann::json& module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName] = m_uiKey;
+    module[ConfigKey()] = m_uiKey;
   }
 
   void CKeyBinder::Load(nlohmann::json& module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget default key to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_uiKey = module[strFormatedWidgetName];
-      m_strStatus = FGUI::KeyFromTable(m_kcCodes.m_strVirtualKeyCodes, m_uiKey);
+      m_uiKey = module[key];
+      m_strStatus = FGUI::KeyLabel(m_uiKey);
       if (m_strStatus.empty())
       {
         m_strStatus = "None";
@@ -152,15 +144,9 @@ namespace FGUI
 
   void CKeyBinder::Tooltip()
   {
-    if (m_strTooltip.length() > 1 && !m_bIsGettingKey)
+    if (!m_bIsGettingKey)
     {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = { (FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10) };
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
+      CWidgets::Tooltip();
     }
   }
 

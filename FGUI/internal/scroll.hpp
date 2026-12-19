@@ -9,16 +9,7 @@
 #include <cmath>
 
 #include "animation.hpp"
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "clock.hpp"
 
 namespace FGUI
 {
@@ -45,7 +36,7 @@ namespace FGUI
         return;
       }
 
-      m_ullStart = ::GetTickCount64();
+      m_ullStart = NowMs();
       m_bAnimating = true;
     }
 
@@ -74,7 +65,7 @@ namespace FGUI
         return;
       }
 
-      const unsigned long long ullNow = ::GetTickCount64();
+      const unsigned long long ullNow = NowMs();
       float flDelta = m_ullFollow == 0 ? 16.f : static_cast<float>(ullNow - m_ullFollow);
       m_ullFollow = ullNow;
 
@@ -109,7 +100,7 @@ namespace FGUI
         return;
       }
 
-      m_ullStart = ::GetTickCount64();
+      m_ullStart = NowMs();
       m_bAnimating = true;
     }
 
@@ -127,7 +118,7 @@ namespace FGUI
         return;
       }
 
-      const float flElapsed = static_cast<float>(::GetTickCount64() - m_ullStart);
+      const float flElapsed = static_cast<float>(NowMs() - m_ullStart);
       float flProgress = flElapsed / static_cast<float>(ANIM.GetSpeed());
 
       if (flProgress >= 1.f)
@@ -166,7 +157,7 @@ namespace FGUI
   public:
     int Steps(bool pressed, bool held)
     {
-      const unsigned long long ullNow = ::GetTickCount64();
+      const unsigned long long ullNow = NowMs();
 
       if (pressed)
       {

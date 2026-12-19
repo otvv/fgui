@@ -7,22 +7,15 @@
 
 #include <algorithm>
 
-#include "helpers.hpp"
 #include "../config.hpp"
-#include "../renderer/d3d12.hpp"
+#include "../renderer/renderer.hpp"
 
 namespace FGUI
 {
   class CStyle
   {
   public:
-    void SetAccent(COLOR color)
-    {
-      CONFIG.m_clrAccent = color;
-    }
-
     COLOR Accent() const { return CONFIG.m_clrAccent; }
-    COLOR Background() const { return CONFIG.m_clrBackground; }
     COLOR Surface() const { return CONFIG.m_clrSurface; }
     COLOR SurfaceRaised() const { return CONFIG.m_clrButtonHovered; }
     COLOR Field() const { return CONFIG.m_clrField; }
@@ -30,37 +23,21 @@ namespace FGUI
     COLOR Hairline() const { return CONFIG.m_clrHairline; }
     COLOR Text() const { return CONFIG.m_clrText; }
     COLOR TextMuted() const { return CONFIG.m_clrTextMuted; }
-    COLOR SoftAccent() const { return CONFIG.m_clrTextMuted; }
     COLOR Track() const { return CONFIG.m_clrTrack; }
-
-    void DropShadow(int x, int y, int width, int height, int radius, int depth = 8) const
-    {
-      IGNORE_ARGS(x, y, width, height, radius, depth);
-    }
 
     void Outline(int x, int y, int width, int height, COLOR color) const
     {
-      if (width <= 0 || height <= 0)
-      {
-        return;
-      }
-
-      RENDER.Rectangle(x, y, width, 1, color);
-      RENDER.Rectangle(x, y + height - 1, width, 1, color);
-      RENDER.Rectangle(x, y, 1, height, color);
-      RENDER.Rectangle(x + width - 1, y, 1, height, color);
+      RENDER.Outline(x, y, width, height, color);
     }
 
-    void Panel(int x, int y, int width, int height, int radius = 12, bool shimmer = false, bool quiet = false) const
+    void Panel(int x, int y, int width, int height) const
     {
-      IGNORE_ARGS(radius, shimmer, quiet);
-
       if (width <= 2 || height <= 2)
       {
         return;
       }
 
-      RENDER.Rectangle(x, y, width, height, quiet ? CONFIG.m_clrWindow : CONFIG.m_clrSurface);
+      RENDER.Rectangle(x, y, width, height, CONFIG.m_clrSurface);
       Outline(x, y, width, height, CONFIG.m_clrBorder);
     }
 
@@ -97,10 +74,8 @@ namespace FGUI
       Outline(x, y, width, height, CONFIG.m_clrBorder);
     }
 
-    void ScrollCue(int x, int y, int width, int height, bool towardEnd, bool horizontal, float amount, int radius = 8, int corners = -1) const
+    void ScrollCue(int x, int y, int width, int height, bool towardEnd, bool horizontal, float amount) const
     {
-      IGNORE_ARGS(radius, corners);
-
       if (width <= 2 || height <= 2 || amount <= 0.01f)
       {
         return;
@@ -142,10 +117,8 @@ namespace FGUI
       }
     }
 
-    void Selection(int x, int y, int width, int height, bool hot, int edge = 0) const
+    void Selection(int x, int y, int width, int height) const
     {
-      IGNORE_ARGS(hot, edge);
-
       if (width <= 0 || height <= 0)
       {
         return;
@@ -157,17 +130,6 @@ namespace FGUI
     void Tooltip(int x, int y, int width, int height) const
     {
       Panel(x, y, width, height);
-    }
-
-    void GroupBox(int x, int y, int width, int height) const
-    {
-      if (width <= 2 || height <= 2)
-      {
-        return;
-      }
-
-      RENDER.Rectangle(x, y, width, height, CONFIG.m_clrGroup);
-      Outline(x, y, width, height, CONFIG.m_clrBorder);
     }
   };
 

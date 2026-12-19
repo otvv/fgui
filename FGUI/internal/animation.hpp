@@ -8,15 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "clock.hpp"
 
 namespace FGUI
 {
@@ -79,7 +71,7 @@ namespace FGUI
         return m_flValue;
       }
 
-      const unsigned long long ullNow = ::GetTickCount64();
+      const unsigned long long ullNow = NowMs();
       float flDelta = m_ullTick == 0 ? 16.f : static_cast<float>(ullNow - m_ullTick);
       m_ullTick = ullNow;
 

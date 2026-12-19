@@ -63,11 +63,11 @@ namespace FGUI
     FGUI::AREA arWidgetRegion = {(arLeftButtonRegion.m_iLeft + arLeftButtonRegion.m_iRight), arLeftButtonRegion.m_iTop, (m_dmSize.m_iWidth - (arLeftButtonRegion.m_iRight * 2)), m_dmSize.m_iHeight};
     FGUI::AREA arRightButtonRegion = {(arWidgetRegion.m_iLeft + arWidgetRegion.m_iRight), arWidgetRegion.m_iTop, 20, m_dmSize.m_iHeight};
 
-    m_anyFont = FGUI::RENDER.BoldFont(m_anyFont);
+    const FGUI::FONT drawFont = GetAlternativeFont();
 
     const std::string strSelectedEntry = m_ullSelectedEntry < m_prgpEntries.first.size() ? m_prgpEntries.first[m_ullSelectedEntry] : std::string();
 
-    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTitle);
+    FGUI::DIMENSION dmTitleTextSize = FGUI::RENDER.GetTextSize(drawFont, m_strTitle);
 
     const bool bLeftHot = FGUI::INPUT.IsCursorInArea(arLeftButtonRegion);
     const bool bRightHot = FGUI::INPUT.IsCursorInArea(arRightButtonRegion);
@@ -97,11 +97,11 @@ namespace FGUI
     const int iLeftArrowX = arLeftButtonRegion.m_iLeft + (arLeftButtonRegion.m_iRight - 4) / 2;
     const int iRightArrowX = arRightButtonRegion.m_iLeft + (arRightButtonRegion.m_iRight - 4) / 2;
     const int iArrowY = arLeftButtonRegion.m_iTop + (arLeftButtonRegion.m_iBottom - 8) / 2;
-    DrawChevron(iLeftArrowX, iArrowY, true, bLeftHot ? FGUI::STYLE.Text() : FGUI::STYLE.SoftAccent());
-    DrawChevron(iRightArrowX, iArrowY, false, bRightHot ? FGUI::STYLE.Text() : FGUI::STYLE.SoftAccent());
+    DrawChevron(iLeftArrowX, iArrowY, true, bLeftHot ? FGUI::STYLE.Text() : FGUI::STYLE.TextMuted());
+    DrawChevron(iRightArrowX, iArrowY, false, bRightHot ? FGUI::STYLE.Text() : FGUI::STYLE.TextMuted());
 
     // item selector label
-    FGUI::RENDER.Text(arLeftButtonRegion.m_iLeft, (arLeftButtonRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, m_anyFont, FGUI::STYLE.Text(), m_strTitle);
+    FGUI::RENDER.Text(arLeftButtonRegion.m_iLeft, (arLeftButtonRegion.m_iTop - dmTitleTextSize.m_iHeight) - 2, drawFont, FGUI::STYLE.Text(), m_strTitle);
 
     const int iCount = static_cast<int>(m_prgpEntries.first.size());
     const int iSlot = arWidgetRegion.m_iRight;
@@ -182,37 +182,23 @@ namespace FGUI
 
   void CItemSelector::Save(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    module[strFormatedWidgetName] = m_ullSelectedEntry;
+    module[ConfigKey()] = m_ullSelectedEntry;
   }
 
   void CItemSelector::Load(nlohmann::json &module)
   {
-    // remove spaces from widget name
-    std::string strFormatedWidgetName = GetTitle();
-    std::replace(strFormatedWidgetName.begin(), strFormatedWidgetName.end(), ' ', '_');
-
-    // change widget selected entry to the one stored on file
-    if (module.contains(strFormatedWidgetName))
+    const std::string key = ConfigKey();
+    if (module.contains(key))
     {
-      m_ullSelectedEntry = module[strFormatedWidgetName];
+      m_ullSelectedEntry = module[key];
     }
   }
 
   void CItemSelector::Tooltip()
   {
-    if (m_strTooltip.length() > 1 && m_ullSelectedEntry == 0)
+    if (m_ullSelectedEntry == 0)
     {
-      FGUI::DIMENSION dmTooltipTextSize = FGUI::RENDER.GetTextSize(m_anyFont, m_strTooltip);
-
-      FGUI::AREA arTooltipRegion = {(FGUI::INPUT.GetCursorPos().m_iX + 10), (FGUI::INPUT.GetCursorPos().m_iY + 10), (dmTooltipTextSize.m_iWidth + 10), (dmTooltipTextSize.m_iHeight + 10)};
-
-      FGUI::STYLE.Tooltip(arTooltipRegion.m_iLeft, arTooltipRegion.m_iTop, arTooltipRegion.m_iRight, arTooltipRegion.m_iBottom);
-      FGUI::RENDER.Text(arTooltipRegion.m_iLeft + (arTooltipRegion.m_iRight / 2) - (dmTooltipTextSize.m_iWidth / 2),
-                        arTooltipRegion.m_iTop + (arTooltipRegion.m_iBottom / 2) - (dmTooltipTextSize.m_iHeight / 2), m_anyFont, FGUI::STYLE.Text(), m_strTooltip);
+      CWidgets::Tooltip();
     }
   }
 
