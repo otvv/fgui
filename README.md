@@ -11,12 +11,18 @@
 
 A object-oriented gui framework written in **C++**. This framework is mainly aimed towards game hacking, but you can use it for anything you feel suited.
 
-* Direct3D 12 or Vulkan renderer. The current tree builds on Windows.
+* DirectX 12 and Vulkan renderer. FreeType is the font rasterizer.
+* Win32 input for keys, mouse buttons, and cursor position. The host can also feed cursor, keys, and wheel itself.
 * External overlay, or internal composite into a D3D12 or Vulkan swap chain.
-* Auto placement, scrolling, JSON configs, and a public color scheme in `FGUI/config.hpp`.
-* OS services live in small platform files so a later Linux port can replace them.
+* Extensive widget functionality.
+* Builder pattern with auto placement. Widgets stack vertically. `Position()` keeps a manual spot. Group boxes tile across the window and wrap onto the next row. `Flow(HORIZONTAL)` uses that same wrap on any widget.
+* Advanced widget scrolling system.
+* Fade, scroll, and slide animations.
+* Theming. You can easily theme FGUI by modifying `FGUI/config.hpp`.
+* Built-in config system.
+* CMake support. C++17. Builds the static library and the overlay demo.
 
-You can visit the [wiki](https://github.com/otvv/fgui/wiki) for setup, injection, widgets, platform files, and the public API.
+You can visit the [wiki](https://github.com/otvv/fgui/wiki) page for widgets, function documentation and a how to setup guide.
 
 ![img1](resources/repo/fgui_default_layout.png)
 
@@ -34,28 +40,6 @@ This builds the `fgui` static library and, by default, `fgui_demo`. The default 
 
 Run the demo: `build/fgui_demo.exe`. It uses `Inject::External` and draws a transparent overlay over the primary monitor work area. Press **Insert** to toggle the menu and **Escape** to quit. **Save** writes `fgui_demo.json`.
 
-## Menu
-
-A menu is a window container, a few group boxes, and the widgets inside them. Leave `Position()` off and FGUI places the widget. Define `FGUI_IMPLEMENTATION` in one source file and link the `fgui` target.
-
-```cpp
-#define FGUI_IMPLEMENTATION
-#include "FGUI/FGUI.hpp"
-
-auto window = std::make_shared<FGUI::CContainer>();
-auto general = std::make_shared<FGUI::CContainer>();
-auto enabled = std::make_shared<FGUI::CCheckBox>();
-auto amount = std::make_shared<FGUI::CSlider>();
-auto apply = std::make_shared<FGUI::CButton>();
-
-FGUI::CBuilder ui;
-ui.Widget(window).Title("Menu").Font("Tahoma", 12).Size(420, 280).Position(40, 40).Key(0x2D).State(true);
-ui.Widget(general).Title("General").Font("Tahoma", 12, true).SpawnIn(window, false);
-ui.Widget(enabled).Title("Enabled").Font("Tahoma", 12).State(true).SpawnIn(general, false);
-ui.Widget(amount).Title("Amount").Font("Tahoma", 12).Range(0.f, 100.f).Value(35.f).SpawnIn(general, false);
-ui.Widget(apply).Title("Apply").Font("Tahoma", 12, true).SpawnIn(general, false);
-```
-
 ## Next
 
 * [First Steps](https://github.com/otvv/fgui/wiki/First-Steps)
@@ -69,5 +53,5 @@ ui.Widget(apply).Title("Apply").Font("Tahoma", 12, true).SpawnIn(general, false)
 
 ***
 
-If you find bugs or glitches feel free to visit the issues tab or report it on the Discord server.
+If you find bugs or glitches feel free to visit the issues tab.
 If you want to contribute, you can always make a pull request.
