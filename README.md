@@ -55,3 +55,7 @@ Run the demo: `build/fgui_demo.exe`. It uses `Inject::External` and draws a tran
 
 If you find bugs or glitches feel free to visit the issues tab.
 If you want to contribute, you can always make a pull request.
+
+## AI disclosure
+
+Parts of FGUI were written with AI assistance. If you do not feel comfortable using FGUI because of that, there is no problem in choosing not to use it.
